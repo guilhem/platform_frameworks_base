@@ -24,6 +24,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.Icon;
 import android.icu.text.DateFormat;
@@ -124,6 +125,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
     public ZenModeController mZenModeController;
     private String mDatePattern;
     private DateFormat mDateFormat;
+    private Locale mDateFormatLocale;
     private String mLastText;
     private boolean mRegistered;
     private String mNextAlarm;
@@ -434,18 +436,29 @@ public class KeyguardSliceProvider extends SliceProvider implements
     }
 
     protected String getFormattedDateLocked() {
-        if (mDateFormat == null) {
-            final Locale l = Locale.getDefault();
-            DateFormat format = DateFormat.getInstanceForSkeleton(mDatePattern, l);
+        final Locale locale = getContext().getResources().getConfiguration().getLocales().get(0);
+        if (mDateFormat == null || !locale.equals(mDateFormatLocale)) {
+            DateFormat format = DateFormat.getInstanceForSkeleton(mDatePattern, locale);
             // The use of CAPITALIZATION_FOR_BEGINNING_OF_SENTENCE instead of
             // CAPITALIZATION_FOR_STANDALONE is to address
             // https://unicode-org.atlassian.net/browse/ICU-21631
             // TODO(b/229287642): Switch back to CAPITALIZATION_FOR_STANDALONE
             format.setContext(DisplayContext.CAPITALIZATION_FOR_BEGINNING_OF_SENTENCE);
             mDateFormat = format;
+            mDateFormatLocale = locale;
         }
         mCurrentTime.setTime(System.currentTimeMillis());
         return mDateFormat.format(mCurrentTime);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        synchronized (this) {
+            if (mDatePattern != null) {
+                updateClockLocked();
+            }
+        }
     }
 
     @VisibleForTesting

@@ -54,12 +54,11 @@ internal fun getTextForFormat(date: Date?, format: DateFormat): String {
 }
 
 @VisibleForTesting
-internal fun getFormatFromPattern(pattern: String?): DateFormat {
+internal fun getFormatFromPattern(pattern: String?, locale: Locale): DateFormat {
     if (TextUtils.equals(pattern, "")) {
         return EMPTY_FORMAT
     }
-    val l = Locale.getDefault()
-    val format = DateFormat.getInstanceForSkeleton(pattern, l)
+    val format = DateFormat.getInstanceForSkeleton(pattern, locale)
     // The use of CAPITALIZATION_FOR_BEGINNING_OF_SENTENCE instead of
     // CAPITALIZATION_FOR_STANDALONE is to address
     // https://unicode-org.atlassian.net/browse/ICU-21631
@@ -93,6 +92,7 @@ class VariableDateViewController(
 ) : ViewController<VariableDateView>(view) {
 
     private var dateFormat: DateFormat? = null
+    private var dateFormatLocale: Locale? = null
     private var datePattern = view.longerPattern
         set(value) {
             if (field == value) return
@@ -145,6 +145,13 @@ class VariableDateViewController(
     }
 
     private val onMeasureListener = object : VariableDateView.OnMeasureListener {
+        override fun onConfigurationChanged() {
+            if (dateFormatLocale != mView.resources.configuration.locales[0]) {
+                if (lastWidth != Integer.MAX_VALUE) maybeChangeFormat(lastWidth)
+                updateClock()
+            }
+        }
+
         override fun onMeasureAction(availableWidth: Int, widthMeasureSpec: Int) {
             if (!isQsExpanded && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
                 // ignore measured width from AT_MOST passes when in QQS (b/289489856)
@@ -193,8 +200,10 @@ class VariableDateViewController(
     }
 
     private fun updateClock() {
-        if (dateFormat == null) {
-            dateFormat = getFormatFromPattern(datePattern)
+        val locale = mView.resources.configuration.locales[0]
+        if (dateFormat == null || dateFormatLocale != locale) {
+            dateFormat = getFormatFromPattern(datePattern, locale)
+            dateFormatLocale = locale
         }
 
         currentTime.time = systemClock.currentTimeMillis()
@@ -216,14 +225,15 @@ class VariableDateViewController(
         }
         if (DEBUG) Log.d(TAG, "Width changed. Maybe changing pattern")
         // Start with longer pattern and see what fits
-        var text = getTextForFormat(currentTime, getFormatFromPattern(longerPattern))
+        val locale = mView.resources.configuration.locales[0]
+        var text = getTextForFormat(currentTime, getFormatFromPattern(longerPattern, locale))
         var length = mView.getDesiredWidthForText(text)
         if (length <= availableWidth) {
             changePattern(longerPattern)
             return
         }
 
-        text = getTextForFormat(currentTime, getFormatFromPattern(shorterPattern))
+        text = getTextForFormat(currentTime, getFormatFromPattern(shorterPattern, locale))
         length = mView.getDesiredWidthForText(text)
         if (length <= availableWidth) {
             changePattern(shorterPattern)

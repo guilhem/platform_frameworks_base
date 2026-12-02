@@ -17,6 +17,7 @@
 package com.android.systemui.statusbar.policy
 
 import android.content.Context
+import android.content.res.Configuration
 import android.text.StaticLayout
 import android.util.AttributeSet
 import android.widget.TextView
@@ -61,6 +62,11 @@ class VariableDateView(context: Context, attrs: AttributeSet) : TextView(context
         onMeasureListener = listener
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        onMeasureListener?.onConfigurationChanged()
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val availableWidth = MeasureSpec.getSize(widthMeasureSpec) - paddingStart - paddingEnd
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && !freezeSwitching) {
@@ -74,6 +80,7 @@ class VariableDateView(context: Context, attrs: AttributeSet) : TextView(context
     }
 
     interface OnMeasureListener {
+        fun onConfigurationChanged()
         fun onMeasureAction(availableWidth: Int, widthMeasureSpec: Int)
     }
 }
