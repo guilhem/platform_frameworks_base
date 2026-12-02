@@ -847,8 +847,10 @@ public class DatePicker extends FrameLayout {
         }
 
         protected String getFormattedCurrentDate() {
-            return android.icu.text.DateFormat.getInstanceForSkeleton("yMMMMEEEEd", mCurrentLocale)
-                    .format(mCurrentDate.getTime());
+            final String skeleton = "frrev".equals(mCurrentDate.getType()) ? "yMMMMd" : "yMMMMEEEEd";
+            final String date = android.icu.text.DateFormat.getInstanceForSkeleton(
+                    skeleton, mCurrentLocale).format(mCurrentDate.getTime());
+            return SimpleMonthView.withRepublicanDayName(mCurrentDate, date);
         }
 
         /**

@@ -298,7 +298,8 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
         }
 
         // Update the date formatter.
-        mMonthDayFormat = DateFormat.getInstanceForSkeleton("EMMMd", locale);
+        final String monthDaySkeleton = "frrev".equals(mCurrentDate.getType()) ? "MMMd" : "EMMMd";
+        mMonthDayFormat = DateFormat.getInstanceForSkeleton(monthDaySkeleton, locale);
         // The use of CAPITALIZATION_FOR_BEGINNING_OF_SENTENCE instead of
         // CAPITALIZATION_FOR_STANDALONE is to address
         // https://unicode-org.atlassian.net/browse/ICU-21631
@@ -321,7 +322,7 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
         mHeaderYear.setText(year);
 
         final String monthDay = mMonthDayFormat.format(mCurrentDate.getTime());
-        mHeaderMonthDay.setText(monthDay);
+        mHeaderMonthDay.setText(SimpleMonthView.withRepublicanDayName(mCurrentDate, monthDay));
 
         // TODO: This should use live regions.
         if (announce) {

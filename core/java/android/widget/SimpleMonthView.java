@@ -66,6 +66,15 @@ import java.util.Locale;
 class SimpleMonthView extends View {
     private static final int DAYS_IN_WEEK = 7;
     private static final int MAX_WEEKS_IN_MONTH = 6;
+    private static final int DAYS_IN_DECADE = 10;
+    private static final int DECADES_IN_MONTH = 3;
+    private static final String[] DECADE_DAY_NAMES = {
+            "Primidi", "Duodi", "Tridi", "Quartidi", "Quintidi", "Sextidi",
+            "Septidi", "Octidi", "Nonidi", "Décadi"
+    };
+    private static final String[] COMPLEMENTARY_DAY_NAMES = {
+            "Vertu", "Génie", "Travail", "Opinion", "Récompenses", "Révolution"
+    };
 
     private static final int DEFAULT_SELECTED_DAY = -1;
     private static final int DEFAULT_WEEK_START = Calendar.SUNDAY;
@@ -81,11 +90,12 @@ class SimpleMonthView extends View {
     private final Paint mDayHighlightPaint = new Paint();
     private final Paint mDayHighlightSelectorPaint = new Paint();
 
-    /** Array of single-character weekday labels ordered by column index. */
-    private final String[] mDayOfWeekLabels = new String[7];
+    /** Narrow weekday or decade labels ordered by column index. */
+    private final String[] mDayOfWeekLabels;
 
     private final Calendar mCalendar;
     private final Locale mLocale;
+    private final int mDaysInRow;
 
     private final MonthViewTouchHelper mTouchHelper;
 
@@ -174,6 +184,8 @@ class SimpleMonthView extends View {
 
         mLocale = res.getConfiguration().getLocales().get(0);
         mCalendar = Calendar.getInstance(mLocale);
+        mDaysInRow = "frrev".equals(mCalendar.getType()) ? DAYS_IN_DECADE : DAYS_IN_WEEK;
+        mDayOfWeekLabels = new String[mDaysInRow];
 
         // Set up accessibility components.
         mTouchHelper = new MonthViewTouchHelper(this);
@@ -200,7 +212,25 @@ class SimpleMonthView extends View {
         mMonthYearLabel = formatter.format(mCalendar.getTime());
     }
 
+    /** Adds the Republican weekday or festival to a formatted date for display. */
+    static String withRepublicanDayName(Calendar date, String dateText) {
+        if (!"frrev".equals(date.getType())) {
+            return dateText;
+        }
+        final int day = date.get(Calendar.DAY_OF_MONTH) - 1;
+        final String name = date.get(Calendar.MONTH) == date.getMaximum(Calendar.MONTH)
+                ? COMPLEMENTARY_DAY_NAMES[day] : DECADE_DAY_NAMES[day % DAYS_IN_DECADE];
+        return name + ", " + dateText;
+    }
+
     private void updateDayOfWeekLabels() {
+        if (mDaysInRow == DAYS_IN_DECADE) {
+            for (int i = 0; i < mDaysInRow; i++) {
+                mDayOfWeekLabels[i] = mDayFormatter.format(i + 1);
+            }
+            return;
+        }
+
         // Use tiny (e.g. single-character) weekday names from ICU. The indices
         // for this list correspond to Calendar days, e.g. SUNDAY is index 1.
         final String[] tinyWeekdayNames = DateFormatSymbols.getInstance(mLocale)
@@ -413,8 +443,8 @@ class SimpleMonthView extends View {
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (event.hasNoModifiers()) {
                     ensureFocusedDay();
-                    if (mHighlightedDay > 7) {
-                        mHighlightedDay -= 7;
+                    if (mHighlightedDay > mDaysInRow) {
+                        mHighlightedDay -= mDaysInRow;
                         focusChanged = true;
                     }
                 }
@@ -422,8 +452,8 @@ class SimpleMonthView extends View {
             case KeyEvent.KEYCODE_DPAD_DOWN:
                 if (event.hasNoModifiers()) {
                     ensureFocusedDay();
-                    if (mHighlightedDay <= mDaysInMonth - 7) {
-                        mHighlightedDay += 7;
+                    if (mHighlightedDay <= mDaysInMonth - mDaysInRow) {
+                        mHighlightedDay += mDaysInRow;
                         focusChanged = true;
                     }
                 }
@@ -471,12 +501,12 @@ class SimpleMonthView extends View {
         ensureFocusedDay();
         boolean focusChanged = false;
         if (positive) {
-            if (!isLastDayOfWeek(mHighlightedDay) && mHighlightedDay < mDaysInMonth) {
+            if (!isLastDayInRow(mHighlightedDay) && mHighlightedDay < mDaysInMonth) {
                 mHighlightedDay++;
                 focusChanged = true;
             }
         } else {
-            if (!isFirstDayOfWeek(mHighlightedDay) && mHighlightedDay > 1) {
+            if (!isFirstDayInRow(mHighlightedDay) && mHighlightedDay > 1) {
                 mHighlightedDay--;
                 focusChanged = true;
             }
@@ -493,27 +523,28 @@ class SimpleMonthView extends View {
             // focus on the selected day if there is one.
             final int offset = findDayOffset();
             switch(direction) {
-                case View.FOCUS_RIGHT: {
-                    int row = findClosestRow(previouslyFocusedRect);
-                    mHighlightedDay = row == 0 ? 1 : (row * DAYS_IN_WEEK) - offset + 1;
-                    break;
-                }
+                case View.FOCUS_RIGHT:
                 case View.FOCUS_LEFT: {
-                    int row = findClosestRow(previouslyFocusedRect) + 1;
-                    mHighlightedDay = Math.min(mDaysInMonth, (row * DAYS_IN_WEEK) - offset);
+                    final int row = findClosestRow(previouslyFocusedRect);
+                    if ((direction == View.FOCUS_RIGHT) != isLayoutRtl()) {
+                        mHighlightedDay = Math.max(1, row * mDaysInRow - offset + 1);
+                    } else {
+                        mHighlightedDay = Math.min(mDaysInMonth, (row + 1) * mDaysInRow - offset);
+                    }
                     break;
                 }
                 case View.FOCUS_DOWN: {
                     final int col = findClosestColumn(previouslyFocusedRect);
                     final int day = col - offset + 1;
-                    mHighlightedDay = day < 1 ? day + DAYS_IN_WEEK : day;
+                    mHighlightedDay = Math.min(mDaysInMonth, day < 1 ? day + mDaysInRow : day);
                     break;
                 }
                 case View.FOCUS_UP: {
                     final int col = findClosestColumn(previouslyFocusedRect);
-                    final int maxWeeks = (offset + mDaysInMonth) / DAYS_IN_WEEK;
-                    final int day = col - offset + (DAYS_IN_WEEK * maxWeeks) + 1;
-                    mHighlightedDay = day > mDaysInMonth ? day - DAYS_IN_WEEK : day;
+                    final int lastRow = (offset + mDaysInMonth - 1) / mDaysInRow;
+                    final int day = col - offset + mDaysInRow * lastRow + 1;
+                    mHighlightedDay = day > mDaysInMonth && lastRow > 0
+                            ? day - mDaysInRow : Math.min(day, mDaysInMonth);
                     break;
                 }
             }
@@ -527,8 +558,9 @@ class SimpleMonthView extends View {
      * Returns the row (0 indexed) closest to previouslyFocusedRect or center if null.
      */
     private int findClosestRow(@Nullable Rect previouslyFocusedRect) {
+        final int lastRow = (findDayOffset() + mDaysInMonth - 1) / mDaysInRow;
         if (previouslyFocusedRect == null) {
-            return 3;
+            return Math.min(3, lastRow);
         } else if (mDayHeight == 0) {
             return 0; // There hasn't been a layout, so just choose the first row
         } else {
@@ -543,12 +575,8 @@ class SimpleMonthView extends View {
             final int rowCenter = headerHeight + rowHeight / 2;
 
             centerY -= rowCenter - halfLineHeight;
-            int row = Math.round(centerY / (float) rowHeight);
-            final int maxDay = findDayOffset() + mDaysInMonth;
-            final int maxRows = (maxDay / DAYS_IN_WEEK) - ((maxDay % DAYS_IN_WEEK == 0) ? 1 : 0);
-
-            row = MathUtils.constrain(row, 0, maxRows);
-            return row;
+            final int row = Math.round(centerY / (float) rowHeight);
+            return MathUtils.constrain(row, 0, lastRow);
         }
     }
 
@@ -558,22 +586,19 @@ class SimpleMonthView extends View {
      */
     private int findClosestColumn(@Nullable Rect previouslyFocusedRect) {
         if (previouslyFocusedRect == null) {
-            return DAYS_IN_WEEK / 2;
+            return mDaysInRow / 2;
         } else if (mCellWidth == 0) {
             return 0; // There hasn't been a layout, so we can just choose the first column
         } else {
-            int centerX = previouslyFocusedRect.centerX() - mPaddingLeft;
-            final int columnFromLeft =
-                    MathUtils.constrain(centerX / mCellWidth, 0, DAYS_IN_WEEK - 1);
-            return isLayoutRtl() ? DAYS_IN_WEEK - columnFromLeft - 1: columnFromLeft;
+            return MathUtils.constrain(
+                    getColumnForX(previouslyFocusedRect.centerX() - mPaddingLeft),
+                    0, mDaysInRow - 1);
         }
     }
 
     @Override
     public void getFocusedRect(Rect r) {
-        if (mHighlightedDay > 0) {
-            getBoundsForDay(mHighlightedDay, r);
-        } else {
+        if (!getBoundsForDay(mHighlightedDay, r)) {
             super.getFocusedRect(r);
         }
     }
@@ -594,28 +619,28 @@ class SimpleMonthView extends View {
      * if possible, or the first day of the month if not.
      */
     private void ensureFocusedDay() {
-        if (mHighlightedDay != -1) {
+        if (isValidDayOfMonth(mHighlightedDay)) {
             return;
         }
-        if (mPreviouslyHighlightedDay != -1) {
+        if (isValidDayOfMonth(mPreviouslyHighlightedDay)) {
             mHighlightedDay = mPreviouslyHighlightedDay;
             return;
         }
-        if (mActivatedDay != -1) {
+        if (isValidDayOfMonth(mActivatedDay)) {
             mHighlightedDay = mActivatedDay;
             return;
         }
         mHighlightedDay = 1;
     }
 
-    private boolean isFirstDayOfWeek(int day) {
+    private boolean isFirstDayInRow(int day) {
         final int offset = findDayOffset();
-        return (offset + day - 1) % DAYS_IN_WEEK == 0;
+        return (offset + day - 1) % mDaysInRow == 0;
     }
 
-    private boolean isLastDayOfWeek(int day) {
+    private boolean isLastDayInRow(int day) {
         final int offset = findDayOffset();
-        return (offset + day) % DAYS_IN_WEEK == 0;
+        return (offset + day) % mDaysInRow == 0;
     }
 
     @Override
@@ -625,7 +650,10 @@ class SimpleMonthView extends View {
         canvas.translate(paddingLeft, paddingTop);
 
         drawMonth(canvas);
-        drawDaysOfWeek(canvas);
+        // The complementary days form a short row outside the three decades.
+        if (mDaysInRow == DAYS_IN_WEEK || mMonth < mCalendar.getMaximum(Calendar.MONTH)) {
+            drawDaysOfWeek(canvas);
+        }
         drawDays(canvas);
 
         canvas.translate(-paddingLeft, -paddingTop);
@@ -655,7 +683,7 @@ class SimpleMonthView extends View {
         final float halfLineHeight = (p.ascent() + p.descent()) / 2f;
         final int rowCenter = headerHeight + rowHeight / 2;
 
-        for (int col = 0; col < DAYS_IN_WEEK; col++) {
+        for (int col = 0; col < mDaysInRow; col++) {
             final int colCenter = colWidth * col + colWidth / 2;
             final int colCenterRtl;
             if (isLayoutRtl()) {
@@ -731,7 +759,7 @@ class SimpleMonthView extends View {
 
             col++;
 
-            if (col == DAYS_IN_WEEK) {
+            if (col == mDaysInRow) {
                 col = 0;
                 rowCenter += rowHeight;
             }
@@ -849,7 +877,9 @@ class SimpleMonthView extends View {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        final int preferredHeight = mDesiredDayHeight * MAX_WEEKS_IN_MONTH
+        final int maxRows = mDaysInRow == DAYS_IN_DECADE ? DECADES_IN_MONTH
+                : MAX_WEEKS_IN_MONTH;
+        final int preferredHeight = mDesiredDayHeight * maxRows
                 + mDesiredDayOfWeekHeight + mDesiredMonthHeight
                 + getPaddingTop() + getPaddingBottom();
         final int preferredWidth = mDesiredCellWidth * DAYS_IN_WEEK
@@ -883,7 +913,7 @@ class SimpleMonthView extends View {
         final int paddedBottom = h - paddingBottom;
         final int paddedWidth = paddedRight - paddingLeft;
         final int paddedHeight = paddedBottom - paddingTop;
-        if (paddedWidth == mPaddedWidth || paddedHeight == mPaddedHeight) {
+        if (paddedWidth == mPaddedWidth && paddedHeight == mPaddedHeight) {
             return;
         }
 
@@ -895,7 +925,7 @@ class SimpleMonthView extends View {
         final int measuredPaddedHeight = getMeasuredHeight() - paddingTop - paddingBottom;
         final float scaleH = paddedHeight / (float) measuredPaddedHeight;
         final int monthHeight = (int) (mDesiredMonthHeight * scaleH);
-        final int cellWidth = mPaddedWidth / DAYS_IN_WEEK;
+        final int cellWidth = mPaddedWidth / mDaysInRow;
         mMonthHeight = monthHeight;
         mDayOfWeekHeight = (int) (mDesiredDayOfWeekHeight * scaleH);
         mDayHeight = (int) (mDesiredDayHeight * scaleH);
@@ -903,7 +933,8 @@ class SimpleMonthView extends View {
 
         // Compute the largest day selector radius that's still within the clip
         // bounds and desired selector radius.
-        final int maxSelectorWidth = cellWidth / 2 + Math.min(paddingLeft, paddingRight);
+        final int maxSelectorWidth = mDaysInRow == DAYS_IN_DECADE ? cellWidth / 2
+                : cellWidth / 2 + Math.min(paddingLeft, paddingRight);
         final int maxSelectorHeight = mDayHeight / 2 + paddingBottom;
         mDaySelectorRadius = Math.min(mDesiredDaySelectorRadius,
                 Math.min(maxSelectorWidth, maxSelectorHeight));
@@ -913,9 +944,12 @@ class SimpleMonthView extends View {
     }
 
     private int findDayOffset() {
+        if (mDaysInRow == DAYS_IN_DECADE) {
+            return 0;
+        }
         final int offset = mDayOfWeekStart - mWeekStart;
         if (mDayOfWeekStart < mWeekStart) {
-            return offset + DAYS_IN_WEEK;
+            return offset + mDaysInRow;
         }
         return offset;
     }
@@ -931,7 +965,7 @@ class SimpleMonthView extends View {
      */
     private int getDayAtLocation(int x, int y) {
         final int paddedX = x - getPaddingLeft();
-        if (paddedX < 0 || paddedX >= mPaddedWidth) {
+        if (paddedX < 0 || paddedX >= mPaddedWidth || mCellWidth == 0 || mDayHeight == 0) {
             return -1;
         }
 
@@ -941,23 +975,23 @@ class SimpleMonthView extends View {
             return -1;
         }
 
-        // Adjust for RTL after applying padding.
-        final int paddedXRtl;
-        if (isLayoutRtl()) {
-            paddedXRtl = mPaddedWidth - paddedX;
-        } else {
-            paddedXRtl = paddedX;
-        }
-
         final int row = (paddedY - headerHeight) / mDayHeight;
-        final int col = (paddedXRtl * DAYS_IN_WEEK) / mPaddedWidth;
-        final int index = col + row * DAYS_IN_WEEK;
+        final int col = getColumnForX(paddedX);
+        if (col >= mDaysInRow) {
+            return -1;
+        }
+        final int index = col + row * mDaysInRow;
         final int day = index + 1 - findDayOffset();
         if (!isValidDayOfMonth(day)) {
             return -1;
         }
 
         return day;
+    }
+
+    private int getColumnForX(int paddedX) {
+        final int x = isLayoutRtl() ? mPaddedWidth - 1 - paddedX : paddedX;
+        return x / mCellWidth;
     }
 
     /**
@@ -974,7 +1008,7 @@ class SimpleMonthView extends View {
         final int index = id - 1 + findDayOffset();
 
         // Compute left edge, taking into account RTL.
-        final int col = index % DAYS_IN_WEEK;
+        final int col = index % mDaysInRow;
         final int colWidth = mCellWidth;
         final int left;
         if (isLayoutRtl()) {
@@ -984,7 +1018,7 @@ class SimpleMonthView extends View {
         }
 
         // Compute top edge.
-        final int row = index / DAYS_IN_WEEK;
+        final int row = index / mDaysInRow;
         final int rowHeight = mDayHeight;
         final int headerHeight = mMonthHeight + mDayOfWeekHeight;
         final int top = getPaddingTop() + headerHeight + row * rowHeight;
@@ -1134,7 +1168,8 @@ class SimpleMonthView extends View {
         private CharSequence getDayDescription(int id) {
             if (isValidDayOfMonth(id)) {
                 mTempCalendar.set(mYear, mMonth, id);
-                return mDayDescription.format(mTempCalendar.getTime());
+                return withRepublicanDayName(mTempCalendar,
+                        mDayDescription.format(mTempCalendar.getTime()));
             }
 
             return "";
