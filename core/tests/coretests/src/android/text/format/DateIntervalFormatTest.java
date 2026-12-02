@@ -48,6 +48,7 @@ import androidx.test.filters.SmallTest;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.time.Instant;
 import java.util.function.BiFunction;
 
 @Presubmit
@@ -59,6 +60,15 @@ public class DateIntervalFormatTest {
     private static final long DAY = 24 * HOUR;
     private static final long MONTH = 31 * DAY;
     private static final long YEAR = 12 * MONTH;
+
+    @Test
+    public void frenchRepublicanNewYearRange() {
+        ULocale locale = ULocale.forLanguageTag("fr-FR-u-ca-frrev");
+        long start = Instant.parse("2026-09-22T12:00:00Z").toEpochMilli();
+        long end = Instant.parse("2026-09-23T12:00:00Z").toEpochMilli();
+        assertEquals("6 sans-culottide an 234\u2009–\u20091 vendémiaire an 235",
+                formatDateRange(locale, GMT_ZONE, start, end, FORMAT_SHOW_DATE | FORMAT_SHOW_YEAR));
+    }
 
     // These are the old CTS tests for DateIntervalFormat.formatDateRange.
     @Test

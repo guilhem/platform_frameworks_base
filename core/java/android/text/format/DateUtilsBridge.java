@@ -60,11 +60,13 @@ public final class DateUtilsBridge {
     }
 
     /**
-     * Create a GregorianCalendar based on the arguments
+     * Create the calendar used to compare fields and select interval patterns.
      */
     public static Calendar createIcuCalendar(TimeZone icuTimeZone, ULocale icuLocale,
             long timeInMillis) {
-        Calendar calendar = new GregorianCalendar(icuTimeZone, icuLocale);
+        Calendar calendar = "frrev".equals(icuLocale.getUnicodeLocaleType("ca"))
+                ? Calendar.getInstance(icuTimeZone, icuLocale)
+                : new GregorianCalendar(icuTimeZone, icuLocale);
         calendar.setTimeInMillis(timeInMillis);
         return calendar;
     }
