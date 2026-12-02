@@ -148,16 +148,10 @@ class DayPickerView extends ViewGroup {
         }
 
         // Set up min and max dates.
-        final Calendar tempDate = (Calendar) mSelectedDay.clone();
-        if (!CalendarView.parseDate(minDate, tempDate)) {
-            DatePicker.setApiDate(tempDate, DEFAULT_START_YEAR, Calendar.JANUARY, 1);
-        }
-        final long minDateMillis = tempDate.getTimeInMillis();
-
-        if (!CalendarView.parseDate(maxDate, tempDate)) {
-            DatePicker.setApiDate(tempDate, DEFAULT_END_YEAR, Calendar.DECEMBER, 31);
-        }
-        final long maxDateMillis = tempDate.getTimeInMillis();
+        final long minDateMillis = DatePicker.civilDate(minDate, DEFAULT_START_YEAR,
+                Calendar.JANUARY, 1);
+        final long maxDateMillis = DatePicker.civilDate(maxDate, DEFAULT_END_YEAR,
+                Calendar.DECEMBER, 31);
 
         if (maxDateMillis < minDateMillis) {
             throw new IllegalArgumentException("maxDate must be >= minDate");

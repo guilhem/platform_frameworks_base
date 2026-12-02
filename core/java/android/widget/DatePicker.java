@@ -181,11 +181,10 @@ public class DatePicker extends FrameLayout {
                 context.getResources().getConfiguration().getLocales().get(0));
         mCalendarRange = calendarRange(preferred);
         if (mCalendarRange != null) {
-            Calendar civil = new GregorianCalendar(preferred.getTimeZone());
-            mRequestedMin = xmlDate(a, R.styleable.DatePicker_minDate,
-                    R.styleable.DatePicker_startYear, 1900, Calendar.JANUARY, 1, civil);
-            mRequestedMax = xmlDate(a, R.styleable.DatePicker_maxDate,
-                    R.styleable.DatePicker_endYear, 2100, Calendar.DECEMBER, 31, civil);
+            mRequestedMin = civilDate(a.getString(R.styleable.DatePicker_minDate),
+                    a.getInt(R.styleable.DatePicker_startYear, 1900), Calendar.JANUARY, 1);
+            mRequestedMax = civilDate(a.getString(R.styleable.DatePicker_maxDate),
+                    a.getInt(R.styleable.DatePicker_endYear, 2100), Calendar.DECEMBER, 31);
             if (mRequestedMax < mRequestedMin) {
                 throw new IllegalArgumentException("maxDate must be >= minDate");
             }
@@ -223,11 +222,12 @@ public class DatePicker extends FrameLayout {
         return mCalendarRange != null;
     }
 
-    private static long xmlDate(TypedArray attrs, int dateAttr, int yearAttr, int defaultYear,
-            int month, int day, Calendar civil) {
+    // XML date fields and year attributes use the civil calendar in every display locale.
+    static long civilDate(String value, int defaultYear, int month, int day) {
+        Calendar civil = new GregorianCalendar();
         civil.clear();
-        if (!CalendarView.parseDate(attrs.getString(dateAttr), civil)) {
-            civil.set(attrs.getInt(yearAttr, defaultYear), month, day);
+        if (!CalendarView.parseDate(value, civil)) {
+            civil.set(defaultYear, month, day);
         }
         return civil.getTimeInMillis();
     }
@@ -680,9 +680,9 @@ public class DatePicker extends FrameLayout {
         super.onRestoreInstanceState(ss.getSuperState());
         if (mCalendarRange != null && ss instanceof AbstractDatePickerDelegate.SavedState) {
             AbstractDatePickerDelegate.SavedState dates = (AbstractDatePickerDelegate.SavedState) ss;
-            mRequestedMin = dates.getMinDate();
-            mRequestedMax = dates.getMaxDate();
-            applyDateBounds(mRequestedMin, mRequestedMax);
+            mRequestedMin = dates.mRequestedMin;
+            mRequestedMax = dates.mRequestedMax;
+            applyDateBounds(dates.getMinDate(), dates.getMaxDate());
         }
         mDelegate.onRestoreInstanceState(ss);
     }
@@ -860,26 +860,31 @@ public class DatePicker extends FrameLayout {
             private final int mSelectedDay;
             private final long mMinDate;
             private final long mMaxDate;
+            // Keep the requested civil limits even when the displayed interval was clipped.
+            private final long mRequestedMin;
+            private final long mRequestedMax;
             private final int mCurrentView;
             private final int mListPosition;
             private final int mListPositionOffset;
 
-            public SavedState(Parcelable superState, int year, int month, int day, long minDate,
-                    long maxDate) {
-                this(superState, year, month, day, minDate, maxDate, 0, 0, 0);
+            public SavedState(Parcelable superState, int year, int month, int day,
+                    DatePicker picker) {
+                this(superState, year, month, day, picker, 0, 0, 0);
             }
 
             /**
              * Constructor called from {@link DatePicker#onSaveInstanceState()}
              */
-            public SavedState(Parcelable superState, int year, int month, int day, long minDate,
-                    long maxDate, int currentView, int listPosition, int listPositionOffset) {
+            public SavedState(Parcelable superState, int year, int month, int day,
+                    DatePicker picker, int currentView, int listPosition, int listPositionOffset) {
                 super(superState);
                 mSelectedYear = year;
                 mSelectedMonth = month;
                 mSelectedDay = day;
-                mMinDate = minDate;
-                mMaxDate = maxDate;
+                mMinDate = picker.getMinDate();
+                mMaxDate = picker.getMaxDate();
+                mRequestedMin = picker.mCalendarRange == null ? mMinDate : picker.mRequestedMin;
+                mRequestedMax = picker.mCalendarRange == null ? mMaxDate : picker.mRequestedMax;
                 mCurrentView = currentView;
                 mListPosition = listPosition;
                 mListPositionOffset = listPositionOffset;
@@ -898,6 +903,8 @@ public class DatePicker extends FrameLayout {
                 mCurrentView = in.readInt();
                 mListPosition = in.readInt();
                 mListPositionOffset = in.readInt();
+                mRequestedMin = in.readLong();
+                mRequestedMax = in.readLong();
             }
 
             @Override
@@ -911,6 +918,8 @@ public class DatePicker extends FrameLayout {
                 dest.writeInt(mCurrentView);
                 dest.writeInt(mListPosition);
                 dest.writeInt(mListPositionOffset);
+                dest.writeLong(mRequestedMin);
+                dest.writeLong(mRequestedMax);
             }
 
             public int getSelectedDay() {

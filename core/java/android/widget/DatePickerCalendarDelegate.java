@@ -553,8 +553,8 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
             listPositionOffset = mYearPickerView.getFirstPositionOffset();
         }
 
-        return new SavedState(superState, year, month, day, mMinDate.getTimeInMillis(),
-                mMaxDate.getTimeInMillis(), mCurrentView, listPosition, listPositionOffset);
+        return new SavedState(superState, year, month, day, mDelegator, mCurrentView,
+                listPosition, listPositionOffset);
     }
 
     @Override
@@ -564,8 +564,11 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
 
             // TODO: Move instance state into DayPickerView, YearPickerView.
             setDate(ss.getSelectedYear(), ss.getSelectedMonth(), ss.getSelectedDay());
-            mMinDate.setTimeInMillis(ss.getMinDate());
-            mMaxDate.setTimeInMillis(ss.getMaxDate());
+            // The host has already applied the requested bounds to a bounded calendar.
+            if (!mDelegator.hasLimitedCalendar()) {
+                mMinDate.setTimeInMillis(ss.getMinDate());
+                mMaxDate.setTimeInMillis(ss.getMaxDate());
+            }
 
             onCurrentDateChanged(false);
 

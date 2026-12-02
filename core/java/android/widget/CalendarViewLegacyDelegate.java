@@ -266,18 +266,12 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
         mFirstDayOfWeek = a.getInt(R.styleable.CalendarView_firstDayOfWeek,
                 mMinDate.getFirstDayOfWeek());
         final String minDate = a.getString(R.styleable.CalendarView_minDate);
-        if (!CalendarView.parseDate(minDate, mMinDate)) {
-            CalendarView.parseDate(DEFAULT_MIN_DATE, mMinDate);
-        }
         final String maxDate = a.getString(R.styleable.CalendarView_maxDate);
-        if (!CalendarView.parseDate(maxDate, mMaxDate)) {
-            CalendarView.parseDate(DEFAULT_MAX_DATE, mMaxDate);
-        }
+        long first = DatePicker.civilDate(minDate, 1900, Calendar.JANUARY, 1);
+        long last = DatePicker.civilDate(maxDate, 2100, Calendar.JANUARY, 1);
         Range<Long> range = DatePicker.calendarRange(mMinDate);
-        if (range != null) {
-            mMinDate.setTimeInMillis(range.clamp(mMinDate.getTimeInMillis()));
-            mMaxDate.setTimeInMillis(range.clamp(mMaxDate.getTimeInMillis()));
-        }
+        mMinDate.setTimeInMillis(range == null ? first : range.clamp(first));
+        mMaxDate.setTimeInMillis(range == null ? last : range.clamp(last));
         if (mMaxDate.before(mMinDate)) {
             throw new IllegalArgumentException("Max date cannot be before min date.");
         }

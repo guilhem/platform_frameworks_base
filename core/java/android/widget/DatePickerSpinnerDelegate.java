@@ -25,7 +25,6 @@ import android.icu.util.Calendar;
 import android.os.Build;
 import android.os.Parcelable;
 import android.text.InputType;
-import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.util.AttributeSet;
 import android.util.Range;
@@ -37,8 +36,6 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.DatePicker.AbstractDatePickerDelegate;
 import android.widget.NumberPicker.OnValueChangeListener;
 
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Locale;
 
@@ -46,8 +43,6 @@ import java.util.Locale;
  * A delegate implementing the basic DatePicker
  */
 class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
-
-    private static final String DATE_FORMAT = "MM/dd/yyyy";
 
     private static final int DEFAULT_START_YEAR = 1900;
 
@@ -76,8 +71,6 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
     private final CalendarView mCalendarView;
 
     private String[] mShortMonths;
-
-    private final java.text.DateFormat mDateFormat = new SimpleDateFormat(DATE_FORMAT);
 
     private int mNumberOfMonths;
 
@@ -203,27 +196,8 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
             setCalendarViewShown(calendarViewShown);
         }
 
-        // set the min date giving priority of the minDate over startYear
-        mTempDate.clear();
-        if (!TextUtils.isEmpty(minDate)) {
-            if (!parseDate(minDate, mTempDate)) {
-                DatePicker.setApiDate(mTempDate, startYear, 0, 1);
-            }
-        } else {
-            DatePicker.setApiDate(mTempDate, startYear, 0, 1);
-        }
-        setMinDate(mTempDate.getTimeInMillis());
-
-        // set the max date giving priority of the maxDate over endYear
-        mTempDate.clear();
-        if (!TextUtils.isEmpty(maxDate)) {
-            if (!parseDate(maxDate, mTempDate)) {
-                DatePicker.setApiDate(mTempDate, endYear, 11, 31);
-            }
-        } else {
-            DatePicker.setApiDate(mTempDate, endYear, 11, 31);
-        }
-        setMaxDate(mTempDate.getTimeInMillis());
+        setMinDate(DatePicker.civilDate(minDate, startYear, Calendar.JANUARY, 1));
+        setMaxDate(DatePicker.civilDate(maxDate, endYear, Calendar.DECEMBER, 31));
 
         // initialize to current date
         mCurrentDate.setTimeInMillis(System.currentTimeMillis());
@@ -391,8 +365,7 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
 
     @Override
     public Parcelable onSaveInstanceState(Parcelable superState) {
-        return new SavedState(superState, getYear(), getMonth(), getDayOfMonth(),
-                getMinDate().getTimeInMillis(), getMaxDate().getTimeInMillis());
+        return new SavedState(superState, getYear(), getMonth(), getDayOfMonth(), mDelegator);
     }
 
     @Override
@@ -493,22 +466,6 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
                 default:
                     throw new IllegalArgumentException(Arrays.toString(order));
             }
-        }
-    }
-
-    /**
-     * Parses the given <code>date</code> and in case of success sets the result
-     * to the <code>outDate</code>.
-     *
-     * @return True if the date was parsed.
-     */
-    private boolean parseDate(String date, Calendar outDate) {
-        try {
-            outDate.setTime(mDateFormat.parse(date));
-            return true;
-        } catch (ParseException e) {
-            e.printStackTrace();
-            return false;
         }
     }
 
