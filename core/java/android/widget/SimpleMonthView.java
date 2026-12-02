@@ -172,13 +172,14 @@ class SimpleMonthView extends View {
         mDesiredDaySelectorRadius = res.getDimensionPixelSize(
                 R.dimen.date_picker_day_selector_radius);
 
+        mLocale = res.getConfiguration().getLocales().get(0);
+        mCalendar = Calendar.getInstance(mLocale);
+
         // Set up accessibility components.
         mTouchHelper = new MonthViewTouchHelper(this);
         setAccessibilityDelegate(mTouchHelper);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
 
-        mLocale = res.getConfiguration().locale;
-        mCalendar = Calendar.getInstance(mLocale);
 
         mDayFormatter = NumberFormat.getIntegerInstance(mLocale);
 
@@ -749,10 +750,6 @@ class SimpleMonthView extends View {
         return day >= Calendar.SUNDAY && day <= Calendar.SATURDAY;
     }
 
-    private static boolean isValidMonth(int month) {
-        return month >= Calendar.JANUARY && month <= Calendar.DECEMBER;
-    }
-
     /**
      * Sets the selected day.
      *
@@ -807,7 +804,7 @@ class SimpleMonthView extends View {
             int enabledDayEnd) {
         mActivatedDay = selectedDay;
 
-        if (isValidMonth(month)) {
+        if (month >= 0 && month <= mCalendar.getMaximum(Calendar.MONTH)) {
             mMonth = month;
         }
         mYear = year;
@@ -824,9 +821,9 @@ class SimpleMonthView extends View {
         }
 
         // Figure out what day today is.
-        final Calendar today = Calendar.getInstance();
+        final Calendar today = Calendar.getInstance(mLocale);
         mToday = -1;
-        mDaysInMonth = getDaysInMonth(mMonth, mYear);
+        mDaysInMonth = mCalendar.getActualMaximum(Calendar.DAY_OF_MONTH);
         for (int i = 0; i < mDaysInMonth; i++) {
             final int day = i + 1;
             if (sameDay(day, today)) {
@@ -843,28 +840,6 @@ class SimpleMonthView extends View {
         // Invalidate cached accessibility information.
         mTouchHelper.invalidateRoot();
         invalidate();
-    }
-
-    private static int getDaysInMonth(int month, int year) {
-        switch (month) {
-            case Calendar.JANUARY:
-            case Calendar.MARCH:
-            case Calendar.MAY:
-            case Calendar.JULY:
-            case Calendar.AUGUST:
-            case Calendar.OCTOBER:
-            case Calendar.DECEMBER:
-                return 31;
-            case Calendar.APRIL:
-            case Calendar.JUNE:
-            case Calendar.SEPTEMBER:
-            case Calendar.NOVEMBER:
-                return 30;
-            case Calendar.FEBRUARY:
-                return (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) ? 29 : 28;
-            default:
-                throw new IllegalArgumentException("Invalid Month");
-        }
     }
 
     private boolean sameDay(int day, Calendar today) {
@@ -1031,7 +1006,7 @@ class SimpleMonthView extends View {
         }
 
         if (mOnDayClickListener != null) {
-            final Calendar date = Calendar.getInstance();
+            final Calendar date = Calendar.getInstance(mLocale);
             date.set(mYear, mMonth, day);
             mOnDayClickListener.onDayClick(this, date);
         }
@@ -1068,10 +1043,11 @@ class SimpleMonthView extends View {
      * service.
      */
     private class MonthViewTouchHelper extends ExploreByTouchHelper {
-        private static final String DATE_FORMAT = "dd MMMM yyyy";
+        private final android.icu.text.DateFormat mDayDescription =
+                android.icu.text.DateFormat.getInstanceForSkeleton("yMMMMd", mLocale);
 
         private final Rect mTempRect = new Rect();
-        private final Calendar mTempCalendar = Calendar.getInstance();
+        private final Calendar mTempCalendar = Calendar.getInstance(mLocale);
 
         public MonthViewTouchHelper(View host) {
             super(host);
@@ -1158,7 +1134,7 @@ class SimpleMonthView extends View {
         private CharSequence getDayDescription(int id) {
             if (isValidDayOfMonth(id)) {
                 mTempCalendar.set(mYear, mMonth, id);
-                return DateFormat.format(DATE_FORMAT, mTempCalendar.getTimeInMillis());
+                return mDayDescription.format(mTempCalendar.getTime());
             }
 
             return "";

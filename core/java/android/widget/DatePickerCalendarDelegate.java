@@ -98,8 +98,8 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
         mMinDate = Calendar.getInstance(locale);
         mMaxDate = Calendar.getInstance(locale);
 
-        mMinDate.set(DEFAULT_START_YEAR, Calendar.JANUARY, 1);
-        mMaxDate.set(DEFAULT_END_YEAR, Calendar.DECEMBER, 31);
+        DatePicker.setApiDate(mMinDate, DEFAULT_START_YEAR, Calendar.JANUARY, 1);
+        DatePicker.setApiDate(mMaxDate, DEFAULT_END_YEAR, Calendar.DECEMBER, 31);
 
         final Resources res = mDelegator.getResources();
         final TypedArray a = mContext.obtainStyledAttributes(attrs,
@@ -253,13 +253,10 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
             // e.g. Switching from Mar to Apr when Mar 31 is selected -> Apr 30
             // e.g. Switching from 2012 to 2013 when Feb 29, 2012 is selected -> Feb 28, 2013
             final int day = mCurrentDate.get(Calendar.DAY_OF_MONTH);
-            final int month = mCurrentDate.get(Calendar.MONTH);
-            final int daysInMonth = getDaysInMonth(month, year);
-            if (day > daysInMonth) {
-                mCurrentDate.set(Calendar.DAY_OF_MONTH, daysInMonth);
-            }
-
+            mCurrentDate.set(Calendar.DAY_OF_MONTH, 1);
             mCurrentDate.set(Calendar.YEAR, year);
+            mCurrentDate.set(Calendar.DAY_OF_MONTH,
+                    Math.min(day, mCurrentDate.getActualMaximum(Calendar.DAY_OF_MONTH)));
             if (mCurrentDate.compareTo(mMinDate) < 0) {
                 mCurrentDate.setTimeInMillis(mMinDate.getTimeInMillis());
             } else if (mCurrentDate.compareTo(mMaxDate) > 0) {
@@ -385,9 +382,7 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
     }
 
     private void setDate(int year, int month, int dayOfMonth) {
-        mCurrentDate.set(Calendar.YEAR, year);
-        mCurrentDate.set(Calendar.MONTH, month);
-        mCurrentDate.set(Calendar.DAY_OF_MONTH, dayOfMonth);
+        DatePicker.setApiDate(mCurrentDate, year, month, dayOfMonth);
         resetAutofilledValue();
     }
 
@@ -396,13 +391,15 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
 
         if (callbackToClient
                 && (mOnDateChangedListener != null || mAutoFillChangeListener != null)) {
-            final int monthOfYear = mCurrentDate.get(Calendar.MONTH);
-            final int dayOfMonth = mCurrentDate.get(Calendar.DAY_OF_MONTH);
+            final Calendar civil = DatePicker.apiCalendar(mCurrentDate);
+            final int apiYear = civil.get(Calendar.YEAR);
+            final int monthOfYear = civil.get(Calendar.MONTH);
+            final int dayOfMonth = civil.get(Calendar.DAY_OF_MONTH);
             if (mOnDateChangedListener != null) {
-                mOnDateChangedListener.onDateChanged(mDelegator, year, monthOfYear, dayOfMonth);
+                mOnDateChangedListener.onDateChanged(mDelegator, apiYear, monthOfYear, dayOfMonth);
             }
             if (mAutoFillChangeListener != null) {
-                mAutoFillChangeListener.onDateChanged(mDelegator, year, monthOfYear, dayOfMonth);
+                mAutoFillChangeListener.onDateChanged(mDelegator, apiYear, monthOfYear, dayOfMonth);
             }
         }
 
@@ -418,17 +415,17 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
 
     @Override
     public int getYear() {
-        return mCurrentDate.get(Calendar.YEAR);
+        return DatePicker.apiCalendar(mCurrentDate).get(Calendar.YEAR);
     }
 
     @Override
     public int getMonth() {
-        return mCurrentDate.get(Calendar.MONTH);
+        return DatePicker.apiCalendar(mCurrentDate).get(Calendar.MONTH);
     }
 
     @Override
     public int getDayOfMonth() {
-        return mCurrentDate.get(Calendar.DAY_OF_MONTH);
+        return DatePicker.apiCalendar(mCurrentDate).get(Calendar.DAY_OF_MONTH);
     }
 
     @Override
@@ -536,9 +533,10 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
 
     @Override
     public Parcelable onSaveInstanceState(Parcelable superState) {
-        final int year = mCurrentDate.get(Calendar.YEAR);
-        final int month = mCurrentDate.get(Calendar.MONTH);
-        final int day = mCurrentDate.get(Calendar.DAY_OF_MONTH);
+        final Calendar civil = DatePicker.apiCalendar(mCurrentDate);
+        final int year = civil.get(Calendar.YEAR);
+        final int month = civil.get(Calendar.MONTH);
+        final int day = civil.get(Calendar.DAY_OF_MONTH);
 
         int listPosition = -1;
         int listPositionOffset = -1;
@@ -560,7 +558,7 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
             final SavedState ss = (SavedState) state;
 
             // TODO: Move instance state into DayPickerView, YearPickerView.
-            mCurrentDate.set(ss.getSelectedYear(), ss.getSelectedMonth(), ss.getSelectedDay());
+            setDate(ss.getSelectedYear(), ss.getSelectedMonth(), ss.getSelectedDay());
             mMinDate.setTimeInMillis(ss.getMinDate());
             mMaxDate.setTimeInMillis(ss.getMaxDate());
 
@@ -589,28 +587,6 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
 
     public CharSequence getAccessibilityClassName() {
         return DatePicker.class.getName();
-    }
-
-    private static int getDaysInMonth(int month, int year) {
-        switch (month) {
-            case Calendar.JANUARY:
-            case Calendar.MARCH:
-            case Calendar.MAY:
-            case Calendar.JULY:
-            case Calendar.AUGUST:
-            case Calendar.OCTOBER:
-            case Calendar.DECEMBER:
-                return 31;
-            case Calendar.APRIL:
-            case Calendar.JUNE:
-            case Calendar.SEPTEMBER:
-            case Calendar.NOVEMBER:
-                return 30;
-            case Calendar.FEBRUARY:
-                return (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) ? 29 : 28;
-            default:
-                throw new IllegalArgumentException("Invalid Month");
-        }
     }
 
     private void tryVibrate() {

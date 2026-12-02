@@ -25,6 +25,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.icu.text.DateFormat;
 import android.icu.util.Calendar;
 import android.text.format.DateUtils;
 import android.util.AttributeSet;
@@ -697,7 +698,7 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
                 @Override
                 public void onChanged() {
                     if (mOnDateChangeListener != null) {
-                        Calendar selectedDay = mAdapter.getSelectedDay();
+                        Calendar selectedDay = DatePicker.apiCalendar(mAdapter.getSelectedDay());
                         mOnDateChangeListener.onSelectedDayChange(mDelegator,
                                 selectedDay.get(Calendar.YEAR),
                                 selectedDay.get(Calendar.MONTH),
@@ -897,9 +898,10 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
 
             // And how it relates to our current highlighted month
             int monthDiff;
-            if (mCurrentMonthDisplayed == 11 && month == 0) {
+            int lastMonth = mMinDate.getMaximum(Calendar.MONTH);
+            if (mCurrentMonthDisplayed == lastMonth && month == 0) {
                 monthDiff = 1;
-            } else if (mCurrentMonthDisplayed == 0 && month == 11) {
+            } else if (mCurrentMonthDisplayed == 0 && month == lastMonth) {
                 monthDiff = -1;
             } else {
                 monthDiff = month - mCurrentMonthDisplayed;
@@ -930,10 +932,8 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
     private void setMonthDisplayed(Calendar calendar) {
         mCurrentMonthDisplayed = calendar.get(Calendar.MONTH);
         mAdapter.setFocusMonth(mCurrentMonthDisplayed);
-        final int flags = DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_NO_MONTH_DAY
-                | DateUtils.FORMAT_SHOW_YEAR;
-        final long millis = calendar.getTimeInMillis();
-        String newMonthName = DateUtils.formatDateRange(mContext, millis, millis, flags);
+        String newMonthName = DateFormat.getInstanceForSkeleton("yMMMM", mCurrentLocale)
+                .format(calendar.getTime());
         mMonthName.setText(newMonthName);
         mMonthName.invalidate();
     }

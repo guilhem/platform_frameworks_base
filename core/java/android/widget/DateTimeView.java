@@ -45,6 +45,7 @@ import com.android.internal.R;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.text.DateFormat;
+import java.text.Format;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -95,7 +96,7 @@ public class DateTimeView extends TextView {
     private LocalDateTime mLocalTime;
 
     int mLastDisplay = -1;
-    DateFormat mLastFormat;
+    Format mLastFormat;
 
     private long mUpdateTimeMillis;
     private static final ThreadLocal<ReceiverInfo> sReceiverInfo = new ThreadLocal<ReceiverInfo>();
@@ -259,7 +260,7 @@ public class DateTimeView extends TextView {
         }
 
         // Choose the format
-        DateFormat format;
+        Format format;
         if (display == mLastDisplay && mLastFormat != null) {
             // use cached format
             format = mLastFormat;
@@ -269,7 +270,9 @@ public class DateTimeView extends TextView {
                     format = getTimeFormat();
                     break;
                 case SHOW_MONTH_DAY_YEAR:
-                    format = DateFormat.getDateInstance(DateFormat.SHORT);
+                    format = android.icu.text.DateFormat.getDateInstance(
+                            android.icu.text.DateFormat.SHORT,
+                            getResources().getConfiguration().getLocales().get(0));
                     break;
                 default:
                     throw new RuntimeException("unknown display value: " + display);

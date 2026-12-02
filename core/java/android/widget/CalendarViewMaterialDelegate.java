@@ -133,6 +133,7 @@ class CalendarViewMaterialDelegate extends CalendarView.AbstractCalendarViewDele
         @Override
         public void onDaySelected(DayPickerView view, Calendar day) {
             if (mOnDateChangeListener != null) {
+                day = DatePicker.apiCalendar(day);
                 final int year = day.get(Calendar.YEAR);
                 final int month = day.get(Calendar.MONTH);
                 final int dayOfMonth = day.get(Calendar.DAY_OF_MONTH);

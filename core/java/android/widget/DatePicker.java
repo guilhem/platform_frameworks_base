@@ -25,10 +25,10 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.TypedArray;
 import android.icu.util.Calendar;
+import android.icu.util.GregorianCalendar;
 import android.icu.util.TimeZone;
 import android.os.Parcel;
 import android.os.Parcelable;
-import android.text.format.DateUtils;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.util.SparseArray;
@@ -196,6 +196,24 @@ public class DatePicker extends FrameLayout {
                 afm.notifyValueChanged(this);
             }
         });
+    }
+
+    // Public picker callbacks and XML bounds use civil year/month/day fields.
+    static Calendar apiCalendar(Calendar displayed) {
+        if (!"frrev".equals(displayed.getType())) {
+            return displayed;
+        }
+        Calendar civil = new GregorianCalendar(displayed.getTimeZone());
+        civil.setTimeInMillis(displayed.getTimeInMillis());
+        return civil;
+    }
+
+    static void setApiDate(Calendar displayed, int year, int month, int day) {
+        Calendar civil = apiCalendar(displayed);
+        civil.set(year, month, day);
+        if (civil != displayed) {
+            displayed.setTimeInMillis(civil.getTimeInMillis());
+        }
     }
 
     private DatePickerDelegate createSpinnerUIDelegate(Context context, AttributeSet attrs,
@@ -614,7 +632,7 @@ public class DatePicker extends FrameLayout {
             mDelegator = delegator;
             mContext = context;
 
-            setCurrentLocale(Locale.getDefault());
+            setCurrentLocale(context.getResources().getConfiguration().getLocales().get(0));
         }
 
         protected void setCurrentLocale(Locale locale) {
@@ -648,7 +666,7 @@ public class DatePicker extends FrameLayout {
 
             final long time = value.getDateValue();
 
-            final Calendar cal = Calendar.getInstance(mCurrentLocale);
+            final Calendar cal = apiCalendar(Calendar.getInstance(mCurrentLocale));
             cal.setTimeInMillis(time);
             updateDate(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH),
                     cal.get(Calendar.DAY_OF_MONTH));
@@ -690,9 +708,8 @@ public class DatePicker extends FrameLayout {
         }
 
         protected String getFormattedCurrentDate() {
-           return DateUtils.formatDateTime(mContext, mCurrentDate.getTimeInMillis(),
-                   DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_YEAR
-                           | DateUtils.FORMAT_SHOW_WEEKDAY);
+            return android.icu.text.DateFormat.getInstanceForSkeleton("yMMMMEEEEd", mCurrentLocale)
+                    .format(mCurrentDate.getTime());
         }
 
         /**

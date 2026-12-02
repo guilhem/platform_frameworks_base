@@ -37,10 +37,9 @@ import com.android.internal.widget.PagerAdapter;
  * An adapter for a list of {@link android.widget.SimpleMonthView} items.
  */
 class DayPickerPagerAdapter extends PagerAdapter {
-    private static final int MONTHS_IN_YEAR = 12;
-
-    private final Calendar mMinDate = Calendar.getInstance();
-    private final Calendar mMaxDate = Calendar.getInstance();
+    private final int mMonthsInYear;
+    private final Calendar mMinDate;
+    private final Calendar mMaxDate;
 
     private final SparseArray<ViewHolder> mItems = new SparseArray<>();
 
@@ -65,6 +64,10 @@ class DayPickerPagerAdapter extends PagerAdapter {
 
     public DayPickerPagerAdapter(@NonNull Context context, @LayoutRes int layoutResId,
             @IdRes int calendarViewId) {
+        mMinDate = Calendar.getInstance(
+                context.getResources().getConfiguration().getLocales().get(0));
+        mMaxDate = (Calendar) mMinDate.clone();
+        mMonthsInYear = mMinDate.getMaximum(Calendar.MONTH) + 1;
         mInflater = LayoutInflater.from(context);
         mLayoutResId = layoutResId;
         mCalendarViewId = calendarViewId;
@@ -81,7 +84,7 @@ class DayPickerPagerAdapter extends PagerAdapter {
 
         final int diffYear = mMaxDate.get(Calendar.YEAR) - mMinDate.get(Calendar.YEAR);
         final int diffMonth = mMaxDate.get(Calendar.MONTH) - mMinDate.get(Calendar.MONTH);
-        mCount = diffMonth + MONTHS_IN_YEAR * diffYear + 1;
+        mCount = diffMonth + mMonthsInYear * diffYear + 1;
 
         // Positions are now invalid, clear everything and start over.
         notifyDataSetChanged();
@@ -202,11 +205,11 @@ class DayPickerPagerAdapter extends PagerAdapter {
     }
 
     private int getMonthForPosition(int position) {
-        return (position + mMinDate.get(Calendar.MONTH)) % MONTHS_IN_YEAR;
+        return (position + mMinDate.get(Calendar.MONTH)) % mMonthsInYear;
     }
 
     private int getYearForPosition(int position) {
-        final int yearOffset = (position + mMinDate.get(Calendar.MONTH)) / MONTHS_IN_YEAR;
+        final int yearOffset = (position + mMinDate.get(Calendar.MONTH)) / mMonthsInYear;
         return yearOffset + mMinDate.get(Calendar.YEAR);
     }
 
@@ -217,7 +220,7 @@ class DayPickerPagerAdapter extends PagerAdapter {
 
         final int yearOffset = day.get(Calendar.YEAR) - mMinDate.get(Calendar.YEAR);
         final int monthOffset = day.get(Calendar.MONTH) - mMinDate.get(Calendar.MONTH);
-        final int position = yearOffset * MONTHS_IN_YEAR + monthOffset;
+        final int position = yearOffset * mMonthsInYear + monthOffset;
         return position;
     }
 
