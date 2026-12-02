@@ -52,7 +52,13 @@ public class DatePickerCalendarRangeTest {
     @Test
     @UiThreadTest
     public void spinnerKeepsDatesInTheRequestedCivilRange() {
-        checkRange(android.R.style.Theme_Holo_Light, android.R.style.Widget_Holo_DatePicker);
+        Locale prior = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("fr-FR-u-ca-frrev"));
+            checkRange(android.R.style.Theme_Holo_Light, android.R.style.Widget_Holo_DatePicker);
+        } finally {
+            Locale.setDefault(prior);
+        }
     }
 
     @Test

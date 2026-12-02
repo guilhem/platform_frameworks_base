@@ -286,7 +286,7 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
 
     @Override
     public Calendar getMinDate() {
-        final Calendar minDate = Calendar.getInstance();
+        final Calendar minDate = Calendar.getInstance(mCurrentLocale);
         minDate.setTimeInMillis(mCalendarView.getMinDate());
         return minDate;
     }
@@ -314,7 +314,7 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
 
     @Override
     public Calendar getMaxDate() {
-        final Calendar maxDate = Calendar.getInstance();
+        final Calendar maxDate = Calendar.getInstance(mCurrentLocale);
         maxDate.setTimeInMillis(mCalendarView.getMaxDate());
         return maxDate;
     }
