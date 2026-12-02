@@ -24,6 +24,7 @@ import android.graphics.Rect;
 import android.icu.util.Calendar;
 import android.util.AttributeSet;
 import android.util.MathUtils;
+import android.util.Range;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -40,9 +41,9 @@ class DayPickerView extends ViewGroup {
 
     private static final int[] ATTRS_TEXT_COLOR = new int[] { R.attr.textColor };
 
-    private final Calendar mSelectedDay = Calendar.getInstance();
-    private final Calendar mMinDate = Calendar.getInstance();
-    private final Calendar mMaxDate = Calendar.getInstance();
+    private final Calendar mSelectedDay;
+    private final Calendar mMinDate;
+    private final Calendar mMaxDate;
 
     private final AccessibilityManager mAccessibilityManager;
 
@@ -73,6 +74,10 @@ class DayPickerView extends ViewGroup {
             int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
 
+        mSelectedDay = Calendar.getInstance(
+                context.getResources().getConfiguration().getLocales().get(0));
+        mMinDate = (Calendar) mSelectedDay.clone();
+        mMaxDate = (Calendar) mSelectedDay.clone();
         mAccessibilityManager = (AccessibilityManager) context.getSystemService(
                 Context.ACCESSIBILITY_SERVICE);
 
@@ -82,7 +87,7 @@ class DayPickerView extends ViewGroup {
                 attrs, a, defStyleAttr, defStyleRes);
 
         final int firstDayOfWeek = a.getInt(R.styleable.CalendarView_firstDayOfWeek,
-                Calendar.getInstance().getFirstDayOfWeek());
+                mSelectedDay.getFirstDayOfWeek());
 
         final String minDate = a.getString(R.styleable.CalendarView_minDate);
         final String maxDate = a.getString(R.styleable.CalendarView_maxDate);
@@ -143,16 +148,10 @@ class DayPickerView extends ViewGroup {
         }
 
         // Set up min and max dates.
-        final Calendar tempDate = Calendar.getInstance();
-        if (!CalendarView.parseDate(minDate, tempDate)) {
-            tempDate.set(DEFAULT_START_YEAR, Calendar.JANUARY, 1);
-        }
-        final long minDateMillis = tempDate.getTimeInMillis();
-
-        if (!CalendarView.parseDate(maxDate, tempDate)) {
-            tempDate.set(DEFAULT_END_YEAR, Calendar.DECEMBER, 31);
-        }
-        final long maxDateMillis = tempDate.getTimeInMillis();
+        final long minDateMillis = DatePicker.civilDate(minDate, DEFAULT_START_YEAR,
+                Calendar.JANUARY, 1);
+        final long maxDateMillis = DatePicker.civilDate(maxDate, DEFAULT_END_YEAR,
+                Calendar.DECEMBER, 31);
 
         if (maxDateMillis < minDateMillis) {
             throw new IllegalArgumentException("maxDate must be >= minDate");
@@ -320,6 +319,9 @@ class DayPickerView extends ViewGroup {
     }
 
     public boolean getBoundsForDate(long timeInMillis, Rect outBounds) {
+        if (timeInMillis < getMinDate() || timeInMillis > getMaxDate()) {
+            return false;
+        }
         final int position = getPositionFromDay(timeInMillis);
         if (position != mViewPager.getCurrentItem()) {
             return false;
@@ -338,7 +340,8 @@ class DayPickerView extends ViewGroup {
     }
 
     public void setMinDate(long timeInMillis) {
-        mMinDate.setTimeInMillis(timeInMillis);
+        Range<Long> range = DatePicker.calendarRange(mSelectedDay);
+        mMinDate.setTimeInMillis(range == null ? timeInMillis : range.clamp(timeInMillis));
         onRangeChanged();
     }
 
@@ -347,7 +350,8 @@ class DayPickerView extends ViewGroup {
     }
 
     public void setMaxDate(long timeInMillis) {
-        mMaxDate.setTimeInMillis(timeInMillis);
+        Range<Long> range = DatePicker.calendarRange(mSelectedDay);
+        mMaxDate.setTimeInMillis(range == null ? timeInMillis : range.clamp(timeInMillis));
         onRangeChanged();
     }
 
@@ -379,7 +383,8 @@ class DayPickerView extends ViewGroup {
 
     private int getDiffMonths(Calendar start, Calendar end) {
         final int diffYears = end.get(Calendar.YEAR) - start.get(Calendar.YEAR);
-        return end.get(Calendar.MONTH) - start.get(Calendar.MONTH) + 12 * diffYears;
+        final int monthsPerYear = start.getMaximum(Calendar.MONTH) + 1;
+        return end.get(Calendar.MONTH) - start.get(Calendar.MONTH) + monthsPerYear * diffYears;
     }
 
     private int getPositionFromDay(long timeInMillis) {
@@ -390,7 +395,7 @@ class DayPickerView extends ViewGroup {
 
     private Calendar getTempCalendarForTime(long timeInMillis) {
         if (mTempCalendar == null) {
-            mTempCalendar = Calendar.getInstance();
+            mTempCalendar = (Calendar) mSelectedDay.clone();
         }
         mTempCalendar.setTimeInMillis(timeInMillis);
         return mTempCalendar;

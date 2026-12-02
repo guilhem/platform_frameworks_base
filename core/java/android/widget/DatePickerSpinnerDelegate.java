@@ -20,13 +20,14 @@ import android.compat.annotation.UnsupportedAppUsage;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.TypedArray;
+import android.icu.text.DateFormatSymbols;
 import android.icu.util.Calendar;
 import android.os.Build;
 import android.os.Parcelable;
 import android.text.InputType;
-import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.util.AttributeSet;
+import android.util.Range;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.accessibility.AccessibilityEvent;
@@ -35,9 +36,6 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.DatePicker.AbstractDatePickerDelegate;
 import android.widget.NumberPicker.OnValueChangeListener;
 
-import java.text.DateFormatSymbols;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Locale;
 
@@ -45,8 +43,6 @@ import java.util.Locale;
  * A delegate implementing the basic DatePicker
  */
 class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
-
-    private static final String DATE_FORMAT = "MM/dd/yyyy";
 
     private static final int DEFAULT_START_YEAR = 1900;
 
@@ -76,8 +72,6 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
 
     private String[] mShortMonths;
 
-    private final java.text.DateFormat mDateFormat = new SimpleDateFormat(DATE_FORMAT);
-
     private int mNumberOfMonths;
 
     private Calendar mTempDate;
@@ -96,7 +90,7 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
         mContext = context;
 
         // initialization based on locale
-        setCurrentLocale(Locale.getDefault());
+        setCurrentLocale(context.getResources().getConfiguration().getLocales().get(0));
 
         final TypedArray attributesArray = context.obtainStyledAttributes(attrs,
                 com.android.internal.R.styleable.DatePicker, defStyleAttr, defStyleRes);
@@ -122,32 +116,40 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
             public void onValueChange(NumberPicker picker, int oldVal, int newVal) {
                 updateInputState();
                 mTempDate.setTimeInMillis(mCurrentDate.getTimeInMillis());
+                // Direct input can select the opposite endpoint of a non-wrapping wheel.
+                final boolean wraps = !"frrev".equals(mTempDate.getType())
+                        || picker.getWrapSelectorWheel();
                 // take care of wrapping of days and months to update greater fields
                 if (picker == mDaySpinner) {
                     int maxDayOfMonth = mTempDate.getActualMaximum(Calendar.DAY_OF_MONTH);
-                    if (oldVal == maxDayOfMonth && newVal == 1) {
+                    if (wraps && oldVal == maxDayOfMonth && newVal == 1) {
                         mTempDate.add(Calendar.DAY_OF_MONTH, 1);
-                    } else if (oldVal == 1 && newVal == maxDayOfMonth) {
+                    } else if (wraps && oldVal == 1 && newVal == maxDayOfMonth) {
                         mTempDate.add(Calendar.DAY_OF_MONTH, -1);
                     } else {
                         mTempDate.add(Calendar.DAY_OF_MONTH, newVal - oldVal);
                     }
                 } else if (picker == mMonthSpinner) {
-                    if (oldVal == 11 && newVal == 0) {
+                    if (wraps && oldVal == mNumberOfMonths - 1 && newVal == 0) {
                         mTempDate.add(Calendar.MONTH, 1);
-                    } else if (oldVal == 0 && newVal == 11) {
+                    } else if (wraps && oldVal == 0 && newVal == mNumberOfMonths - 1) {
                         mTempDate.add(Calendar.MONTH, -1);
                     } else {
                         mTempDate.add(Calendar.MONTH, newVal - oldVal);
                     }
                 } else if (picker == mYearSpinner) {
+                    int day = mTempDate.get(Calendar.DAY_OF_MONTH);
+                    mTempDate.set(Calendar.DAY_OF_MONTH, 1);
                     mTempDate.set(Calendar.YEAR, newVal);
+                    mTempDate.set(Calendar.DAY_OF_MONTH, Math.min(day,
+                            mTempDate.getActualMaximum(Calendar.DAY_OF_MONTH)));
                 } else {
                     throw new IllegalArgumentException();
                 }
                 // now set the date to the adjusted one
-                setDate(mTempDate.get(Calendar.YEAR), mTempDate.get(Calendar.MONTH),
-                        mTempDate.get(Calendar.DAY_OF_MONTH));
+                Calendar civil = DatePicker.apiCalendar(mTempDate);
+                setDate(civil.get(Calendar.YEAR), civil.get(Calendar.MONTH),
+                        civil.get(Calendar.DAY_OF_MONTH));
                 updateSpinners();
                 updateCalendarView();
                 notifyDateChanged();
@@ -197,32 +199,14 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
             setCalendarViewShown(calendarViewShown);
         }
 
-        // set the min date giving priority of the minDate over startYear
-        mTempDate.clear();
-        if (!TextUtils.isEmpty(minDate)) {
-            if (!parseDate(minDate, mTempDate)) {
-                mTempDate.set(startYear, 0, 1);
-            }
-        } else {
-            mTempDate.set(startYear, 0, 1);
-        }
-        setMinDate(mTempDate.getTimeInMillis());
-
-        // set the max date giving priority of the maxDate over endYear
-        mTempDate.clear();
-        if (!TextUtils.isEmpty(maxDate)) {
-            if (!parseDate(maxDate, mTempDate)) {
-                mTempDate.set(endYear, 11, 31);
-            }
-        } else {
-            mTempDate.set(endYear, 11, 31);
-        }
-        setMaxDate(mTempDate.getTimeInMillis());
+        setMinDate(DatePicker.civilDate(minDate, startYear, Calendar.JANUARY, 1));
+        setMaxDate(DatePicker.civilDate(maxDate, endYear, Calendar.DECEMBER, 31));
 
         // initialize to current date
         mCurrentDate.setTimeInMillis(System.currentTimeMillis());
-        init(mCurrentDate.get(Calendar.YEAR), mCurrentDate.get(Calendar.MONTH), mCurrentDate
-                .get(Calendar.DAY_OF_MONTH), null);
+        Calendar civil = DatePicker.apiCalendar(mCurrentDate);
+        init(civil.get(Calendar.YEAR), civil.get(Calendar.MONTH),
+                civil.get(Calendar.DAY_OF_MONTH), null);
 
         // re-order the number spinners to match the current date format
         reorderSpinners();
@@ -259,17 +243,17 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
 
     @Override
     public int getYear() {
-        return mCurrentDate.get(Calendar.YEAR);
+        return DatePicker.apiCalendar(mCurrentDate).get(Calendar.YEAR);
     }
 
     @Override
     public int getMonth() {
-        return mCurrentDate.get(Calendar.MONTH);
+        return DatePicker.apiCalendar(mCurrentDate).get(Calendar.MONTH);
     }
 
     @Override
     public int getDayOfMonth() {
-        return mCurrentDate.get(Calendar.DAY_OF_MONTH);
+        return DatePicker.apiCalendar(mCurrentDate).get(Calendar.DAY_OF_MONTH);
     }
 
     @Override
@@ -284,6 +268,10 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
 
     @Override
     public void setMinDate(long minDate) {
+        Range<Long> range = DatePicker.calendarRange(mCurrentDate);
+        if (range != null) {
+            minDate = range.clamp(minDate);
+        }
         mTempDate.setTimeInMillis(minDate);
         if (mTempDate.get(Calendar.YEAR) == mMinDate.get(Calendar.YEAR)
                 && mTempDate.get(Calendar.DAY_OF_YEAR) == mMinDate.get(Calendar.DAY_OF_YEAR)) {
@@ -301,13 +289,17 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
 
     @Override
     public Calendar getMinDate() {
-        final Calendar minDate = Calendar.getInstance();
+        final Calendar minDate = Calendar.getInstance(mCurrentLocale);
         minDate.setTimeInMillis(mCalendarView.getMinDate());
         return minDate;
     }
 
     @Override
     public void setMaxDate(long maxDate) {
+        Range<Long> range = DatePicker.calendarRange(mCurrentDate);
+        if (range != null) {
+            maxDate = range.clamp(maxDate);
+        }
         mTempDate.setTimeInMillis(maxDate);
         if (mTempDate.get(Calendar.YEAR) == mMaxDate.get(Calendar.YEAR)
                 && mTempDate.get(Calendar.DAY_OF_YEAR) == mMaxDate.get(Calendar.DAY_OF_YEAR)) {
@@ -325,7 +317,7 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
 
     @Override
     public Calendar getMaxDate() {
-        final Calendar maxDate = Calendar.getInstance();
+        final Calendar maxDate = Calendar.getInstance(mCurrentLocale);
         maxDate.setTimeInMillis(mCalendarView.getMaxDate());
         return maxDate;
     }
@@ -376,8 +368,7 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
 
     @Override
     public Parcelable onSaveInstanceState(Parcelable superState) {
-        return new SavedState(superState, getYear(), getMonth(), getDayOfMonth(),
-                getMinDate().getTimeInMillis(), getMaxDate().getTimeInMillis());
+        return new SavedState(superState, getYear(), getMonth(), getDayOfMonth(), mDelegator);
     }
 
     @Override
@@ -411,7 +402,8 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
         mCurrentDate = getCalendarForLocale(mCurrentDate, locale);
 
         mNumberOfMonths = mTempDate.getActualMaximum(Calendar.MONTH) + 1;
-        mShortMonths = new DateFormatSymbols().getShortMonths();
+        mShortMonths = new DateFormatSymbols(mCurrentDate, locale)
+                .getMonths(DateFormatSymbols.STANDALONE, DateFormatSymbols.ABBREVIATED);
 
         if (usingNumericMonths()) {
             // We're in a locale where a date should either be all-numeric, or all-text.
@@ -457,7 +449,7 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
         mSpinners.removeAllViews();
         // We use numeric spinners for year and day, but textual months. Ask icu4c what
         // order the user's locale uses for that combination. http://b/7207103.
-        String pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "yyyyMMMdd");
+        String pattern = DateFormat.getBestDateTimePattern(mCurrentLocale, "yyyyMMMdd");
         char[] order = DateFormat.getDateFormatOrder(pattern);
         final int spinnerCount = order.length;
         for (int i = 0; i < spinnerCount; i++) {
@@ -480,31 +472,15 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
         }
     }
 
-    /**
-     * Parses the given <code>date</code> and in case of success sets the result
-     * to the <code>outDate</code>.
-     *
-     * @return True if the date was parsed.
-     */
-    private boolean parseDate(String date, Calendar outDate) {
-        try {
-            outDate.setTime(mDateFormat.parse(date));
-            return true;
-        } catch (ParseException e) {
-            e.printStackTrace();
-            return false;
-        }
-    }
-
     private boolean isNewDate(int year, int month, int dayOfMonth) {
-        return (mCurrentDate.get(Calendar.YEAR) != year
-                || mCurrentDate.get(Calendar.MONTH) != month
-                || mCurrentDate.get(Calendar.DAY_OF_MONTH) != dayOfMonth);
+        Calendar civil = DatePicker.apiCalendar(mCurrentDate);
+        return (civil.get(Calendar.YEAR) != year || civil.get(Calendar.MONTH) != month
+                || civil.get(Calendar.DAY_OF_MONTH) != dayOfMonth);
     }
 
     @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.R, trackingBug = 170729553)
     private void setDate(int year, int month, int dayOfMonth) {
-        mCurrentDate.set(year, month, dayOfMonth);
+        DatePicker.setApiDate(mCurrentDate, year, month, dayOfMonth);
         resetAutofilledValue();
         if (mCurrentDate.before(mMinDate)) {
             mCurrentDate.setTimeInMillis(mMinDate.getTimeInMillis());
@@ -516,7 +492,9 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
     @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.R, trackingBug = 170729553)
     private void updateSpinners() {
         // set the spinner ranges respecting the min and max dates
-        if (mCurrentDate.equals(mMinDate)) {
+        if ("frrev".equals(mCurrentDate.getType())) {
+            updateRepublicanSpinnerRanges();
+        } else if (mCurrentDate.equals(mMinDate)) {
             mDaySpinner.setMinValue(mCurrentDate.get(Calendar.DAY_OF_MONTH));
             mDaySpinner.setMaxValue(mCurrentDate.getActualMaximum(Calendar.DAY_OF_MONTH));
             mDaySpinner.setWrapSelectorWheel(false);
@@ -538,7 +516,7 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
             mDaySpinner.setWrapSelectorWheel(true);
             mMonthSpinner.setDisplayedValues(null);
             mMonthSpinner.setMinValue(0);
-            mMonthSpinner.setMaxValue(11);
+            mMonthSpinner.setMaxValue(mNumberOfMonths - 1);
             mMonthSpinner.setWrapSelectorWheel(true);
         }
 
@@ -561,6 +539,30 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
         if (usingNumericMonths()) {
             mMonthSpinnerInput.setRawInputType(InputType.TYPE_CLASS_NUMBER);
         }
+    }
+
+    private void updateRepublicanSpinnerRanges() {
+        // The spinner selects days, while the current instant can have any time of day.
+        final boolean firstMonth = isDisplayedMonth(mMinDate);
+        final boolean lastMonth = isDisplayedMonth(mMaxDate);
+        final int day = mCurrentDate.get(Calendar.DAY_OF_MONTH);
+        final boolean firstDay = firstMonth && day == mMinDate.get(Calendar.DAY_OF_MONTH);
+        final boolean lastDay = lastMonth && day == mMaxDate.get(Calendar.DAY_OF_MONTH);
+
+        mDaySpinner.setMinValue(firstDay ? day : 1);
+        mDaySpinner.setMaxValue(lastDay ? day : mCurrentDate.getActualMaximum(Calendar.DAY_OF_MONTH));
+        mDaySpinner.setWrapSelectorWheel(!firstDay && !lastDay);
+
+        final int month = mCurrentDate.get(Calendar.MONTH);
+        mMonthSpinner.setDisplayedValues(null);
+        mMonthSpinner.setMinValue(firstMonth ? month : 0);
+        mMonthSpinner.setMaxValue(lastMonth ? month : mNumberOfMonths - 1);
+        mMonthSpinner.setWrapSelectorWheel(!firstMonth && !lastMonth);
+    }
+
+    private boolean isDisplayedMonth(Calendar bound) {
+        return mCurrentDate.get(Calendar.YEAR) == bound.get(Calendar.YEAR)
+                && mCurrentDate.get(Calendar.MONTH) == bound.get(Calendar.MONTH);
     }
 
     /**

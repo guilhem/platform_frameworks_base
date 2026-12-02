@@ -665,7 +665,7 @@ public class CalendarView extends FrameLayout {
             mContext = context;
 
             // Initialization based on locale
-            setCurrentLocale(Locale.getDefault());
+            setCurrentLocale(context.getResources().getConfiguration().getLocales().get(0));
         }
 
         protected void setCurrentLocale(Locale locale) {
@@ -781,7 +781,6 @@ public class CalendarView extends FrameLayout {
     private static final String DATE_FORMAT = "MM/dd/yyyy";
 
     /** Date format for parsing dates. */
-    private static final DateFormat DATE_FORMATTER = new SimpleDateFormat(DATE_FORMAT);
 
     /**
      * Utility method for the date format used by CalendarView's min/max date.
@@ -794,7 +793,9 @@ public class CalendarView extends FrameLayout {
         }
 
         try {
-            final Date parsedDate = DATE_FORMATTER.parse(date);
+            final DateFormat formatter = new SimpleDateFormat(DATE_FORMAT, Locale.US);
+            formatter.setTimeZone(java.util.TimeZone.getTimeZone(outDate.getTimeZone().getID()));
+            final Date parsedDate = formatter.parse(date);
             outDate.setTime(parsedDate);
             return true;
         } catch (ParseException e) {

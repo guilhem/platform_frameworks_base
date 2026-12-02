@@ -16,6 +16,7 @@
 
 package com.android.systemui.statusbar.policy
 
+import android.content.res.Configuration
 import android.os.Handler
 import android.testing.AndroidTestingRunner
 import android.testing.TestableLooper
@@ -41,6 +42,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.mockito.MockitoAnnotations
 import java.util.Date
+import java.util.Locale
 
 @RunWith(AndroidTestingRunner::class)
 @TestableLooper.RunWithLooper(setAsMainLooper = true)
@@ -86,6 +88,8 @@ class VariableDateViewControllerTest : SysuiTestCase() {
 
         `when`(shadeInteractor.qsExpansion).thenReturn(qsExpansion)
 
+        val gregorian = Configuration(mContext.resources.configuration).apply { setLocale(Locale.US) }
+        `when`(view.resources).thenReturn(mContext.createConfigurationContext(gregorian).resources)
         `when`(view.longerPattern).thenReturn(LONG_PATTERN)
         `when`(view.shorterPattern).thenReturn(SHORT_PATTERN)
         `when`(view.handler).thenReturn(testableHandler)
@@ -98,8 +102,8 @@ class VariableDateViewControllerTest : SysuiTestCase() {
         `when`(view.viewTreeObserver).thenReturn(mock())
 
         val date = Date(TIME_STAMP)
-        longText = getTextForFormat(date, getFormatFromPattern(LONG_PATTERN))
-        shortText = getTextForFormat(date, getFormatFromPattern(SHORT_PATTERN))
+        longText = getTextForFormat(date, getFormatFromPattern(LONG_PATTERN, view.resources.configuration.locales[0]))
+        shortText = getTextForFormat(date, getFormatFromPattern(SHORT_PATTERN, view.resources.configuration.locales[0]))
 
         // Assume some sizes for the text, the controller doesn't need to know if these sizes are
         // the true ones
@@ -125,6 +129,20 @@ class VariableDateViewControllerTest : SysuiTestCase() {
     @Test
     fun testViewStartsWithLongText() {
         assertThat(lastText).isEqualTo(longText)
+    }
+
+    @Test
+    fun calendarChangeWithSameLanguageUpdatesAttachedDate() {
+        val locale = Locale.forLanguageTag("en-US-u-ca-islamic-civil")
+        val configuration = Configuration(mContext.resources.configuration).apply { setLocale(locale) }
+        val resources = mContext.createConfigurationContext(configuration).resources
+        `when`(view.resources).thenReturn(resources)
+
+        onMeasureListenerCaptor.value.onConfigurationChanged()
+
+        val expected = getTextForFormat(Date(TIME_STAMP), getFormatFromPattern(LONG_PATTERN, locale))
+        assertThat(lastText).isEqualTo(expected)
+        assertThat(lastText).isNotEqualTo(longText)
     }
 
     @Test

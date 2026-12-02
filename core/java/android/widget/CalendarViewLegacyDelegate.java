@@ -25,11 +25,13 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.icu.text.DateFormat;
 import android.icu.util.Calendar;
 import android.text.format.DateUtils;
 import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
+import android.util.Range;
 import android.view.GestureDetector;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -262,15 +264,14 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
         mShowWeekNumber = a.getBoolean(R.styleable.CalendarView_showWeekNumber,
                 DEFAULT_SHOW_WEEK_NUMBER);
         mFirstDayOfWeek = a.getInt(R.styleable.CalendarView_firstDayOfWeek,
-                Calendar.getInstance().getFirstDayOfWeek());
+                mMinDate.getFirstDayOfWeek());
         final String minDate = a.getString(R.styleable.CalendarView_minDate);
-        if (!CalendarView.parseDate(minDate, mMinDate)) {
-            CalendarView.parseDate(DEFAULT_MIN_DATE, mMinDate);
-        }
         final String maxDate = a.getString(R.styleable.CalendarView_maxDate);
-        if (!CalendarView.parseDate(maxDate, mMaxDate)) {
-            CalendarView.parseDate(DEFAULT_MAX_DATE, mMaxDate);
-        }
+        long first = DatePicker.civilDate(minDate, 1900, Calendar.JANUARY, 1);
+        long last = DatePicker.civilDate(maxDate, 2100, Calendar.JANUARY, 1);
+        Range<Long> range = DatePicker.calendarRange(mMinDate);
+        mMinDate.setTimeInMillis(range == null ? first : range.clamp(first));
+        mMaxDate.setTimeInMillis(range == null ? last : range.clamp(last));
         if (mMaxDate.before(mMinDate)) {
             throw new IllegalArgumentException("Max date cannot be before min date.");
         }
@@ -487,6 +488,10 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
 
     @Override
     public void setMinDate(long minDate) {
+        Range<Long> range = DatePicker.calendarRange(mMinDate);
+        if (range != null) {
+            minDate = range.clamp(minDate);
+        }
         mTempDate.setTimeInMillis(minDate);
         if (isSameDate(mTempDate, mMinDate)) {
             return;
@@ -520,6 +525,10 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
 
     @Override
     public void setMaxDate(long maxDate) {
+        Range<Long> range = DatePicker.calendarRange(mMinDate);
+        if (range != null) {
+            maxDate = range.clamp(maxDate);
+        }
         mTempDate.setTimeInMillis(maxDate);
         if (isSameDate(mTempDate, mMaxDate)) {
             return;
@@ -582,6 +591,7 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
 
     @Override
     public void setDate(long date, boolean animate, boolean center) {
+        date = Math.max(getMinDate(), Math.min(getMaxDate(), date));
         mTempDate.setTimeInMillis(date);
         if (isSameDate(mTempDate, mAdapter.mSelectedDate)) {
             return;
@@ -601,7 +611,10 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
 
     @Override
     public boolean getBoundsForDate(long date, Rect outBounds) {
-        Calendar calendarDate = Calendar.getInstance();
+        if (date < getMinDate() || date > getMaxDate()) {
+            return false;
+        }
+        Calendar calendarDate = Calendar.getInstance(mCurrentLocale);
         calendarDate.setTimeInMillis(date);
         int listViewEntryCount = mListView.getCount();
         for (int i = 0; i < listViewEntryCount; i++) {
@@ -697,7 +710,7 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
                 @Override
                 public void onChanged() {
                     if (mOnDateChangeListener != null) {
-                        Calendar selectedDay = mAdapter.getSelectedDay();
+                        Calendar selectedDay = DatePicker.apiCalendar(mAdapter.getSelectedDay());
                         mOnDateChangeListener.onSelectedDayChange(mDelegator,
                                 selectedDay.get(Calendar.YEAR),
                                 selectedDay.get(Calendar.MONTH),
@@ -897,9 +910,10 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
 
             // And how it relates to our current highlighted month
             int monthDiff;
-            if (mCurrentMonthDisplayed == 11 && month == 0) {
+            int lastMonth = mMinDate.getMaximum(Calendar.MONTH);
+            if (mCurrentMonthDisplayed == lastMonth && month == 0) {
                 monthDiff = 1;
-            } else if (mCurrentMonthDisplayed == 0 && month == 11) {
+            } else if (mCurrentMonthDisplayed == 0 && month == lastMonth) {
                 monthDiff = -1;
             } else {
                 monthDiff = month - mCurrentMonthDisplayed;
@@ -914,7 +928,9 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
                 } else {
                     firstDay.add(Calendar.DAY_OF_MONTH, DAYS_PER_WEEK);
                 }
-                setMonthDisplayed(firstDay);
+                mTempDate.setTimeInMillis(Math.max(getMinDate(),
+                        Math.min(getMaxDate(), firstDay.getTimeInMillis())));
+                setMonthDisplayed(mTempDate);
             }
         }
         mPreviousScrollPosition = currScroll;
@@ -930,10 +946,8 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
     private void setMonthDisplayed(Calendar calendar) {
         mCurrentMonthDisplayed = calendar.get(Calendar.MONTH);
         mAdapter.setFocusMonth(mCurrentMonthDisplayed);
-        final int flags = DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_NO_MONTH_DAY
-                | DateUtils.FORMAT_SHOW_YEAR;
-        final long millis = calendar.getTimeInMillis();
-        String newMonthName = DateUtils.formatDateRange(mContext, millis, millis, flags);
+        String newMonthName = DateFormat.getInstanceForSkeleton("yMMMM", mCurrentLocale)
+                .format(calendar.getTime());
         mMonthName.setText(newMonthName);
         mMonthName.invalidate();
     }
@@ -1018,7 +1032,7 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
 
         private int mFocusedMonth;
 
-        private final Calendar mSelectedDate = Calendar.getInstance();
+        private final Calendar mSelectedDate = Calendar.getInstance(mCurrentLocale);
 
         private int mTotalWeekCount;
 
@@ -1242,8 +1256,11 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
             mWeek = weekNumber;
             mTempDate.setTimeInMillis(mMinDate.getTimeInMillis());
 
-            mTempDate.add(Calendar.WEEK_OF_YEAR, mWeek);
-            mTempDate.setFirstDayOfWeek(mFirstDayOfWeek);
+            Calendar cursor = (Calendar) DatePicker.apiCalendar(mTempDate).clone();
+            cursor.add(Calendar.WEEK_OF_YEAR, mWeek);
+            cursor.setFirstDayOfWeek(mFirstDayOfWeek);
+            mTempDate.setTimeInMillis(Math.max(getMinDate(),
+                    Math.min(getMaxDate(), cursor.getTimeInMillis())));
 
             // Allocate space for caching the day numbers and focus values
             mDayNumbers = new String[mNumCells];
@@ -1258,31 +1275,30 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
             }
 
             // Now adjust our starting day based on the start day of the week
-            int diff = mFirstDayOfWeek - mTempDate.get(Calendar.DAY_OF_WEEK);
-            mTempDate.add(Calendar.DAY_OF_MONTH, diff);
-
-            mFirstDay = (Calendar) mTempDate.clone();
+            int diff = mFirstDayOfWeek - cursor.get(Calendar.DAY_OF_WEEK);
+            cursor.add(Calendar.DAY_OF_MONTH, diff);
+            mFirstDay = (Calendar) cursor.clone();
+            mTempDate.setTimeInMillis(Math.max(getMinDate(),
+                    Math.min(getMaxDate(), cursor.getTimeInMillis())));
             mMonthOfFirstWeekDay = mTempDate.get(Calendar.MONTH);
 
             mHasUnfocusedDay = true;
             for (; i < mNumCells; i++) {
-                final boolean isFocusedDay = (mTempDate.get(Calendar.MONTH) == focusedMonth);
+                long time = cursor.getTimeInMillis();
+                boolean selectable = time >= getMinDate() && time <= getMaxDate();
+                mTempDate.setTimeInMillis(Math.max(getMinDate(), Math.min(getMaxDate(), time)));
+                final boolean isFocusedDay = selectable && mTempDate.get(Calendar.MONTH) == focusedMonth;
                 mFocusDay[i] = isFocusedDay;
                 mHasFocusedDay |= isFocusedDay;
                 mHasUnfocusedDay &= !isFocusedDay;
                 // do not draw dates outside the valid range to avoid user confusion
-                if (mTempDate.before(mMinDate) || mTempDate.after(mMaxDate)) {
+                if (!selectable) {
                     mDayNumbers[i] = "";
                 } else {
                     mDayNumbers[i] = String.format(Locale.getDefault(), "%d",
                             mTempDate.get(Calendar.DAY_OF_MONTH));
                 }
-                mTempDate.add(Calendar.DAY_OF_MONTH, 1);
-            }
-            // We do one extra add at the end of the loop, if that pushed us to
-            // new month undo it
-            if (mTempDate.get(Calendar.DAY_OF_MONTH) == 1) {
-                mTempDate.add(Calendar.DAY_OF_MONTH, -1);
+                cursor.add(Calendar.DAY_OF_MONTH, 1);
             }
             mLastWeekDayMonth = mTempDate.get(Calendar.MONTH);
 
@@ -1328,7 +1344,7 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
          * @return The first day in the view.
          */
         public Calendar getFirstDay() {
-            return mFirstDay;
+            return (Calendar) mFirstDay.clone();
         }
 
         /**
@@ -1364,15 +1380,20 @@ class CalendarViewLegacyDelegate extends CalendarView.AbstractCalendarViewDelega
                 dayPosition = mDaysPerWeek - 1 - dayPosition;
             }
 
-            outCalendar.setTimeInMillis(mFirstDay.getTimeInMillis());
-            outCalendar.add(Calendar.DAY_OF_MONTH, dayPosition);
+            Calendar cell = (Calendar) mFirstDay.clone();
+            cell.add(Calendar.DAY_OF_MONTH, dayPosition);
+            long date = cell.getTimeInMillis();
+            if (date < getMinDate() || date > getMaxDate()) {
+                return false;
+            }
+            outCalendar.setTimeInMillis(date);
 
             return true;
         }
 
         public boolean getBoundsForDate(Calendar date, Rect outBounds) {
-            Calendar currDay = Calendar.getInstance();
-            currDay.setTime(mFirstDay.getTime());
+            Calendar currDay = (Calendar) mFirstDay.clone();
+            date = DatePicker.apiCalendar(date);
             for (int i = 0; i < mDaysPerWeek; i++) {
                 if ((date.get(Calendar.YEAR) == currDay.get(Calendar.YEAR))
                     && (date.get(Calendar.MONTH) == currDay.get(Calendar.MONTH))

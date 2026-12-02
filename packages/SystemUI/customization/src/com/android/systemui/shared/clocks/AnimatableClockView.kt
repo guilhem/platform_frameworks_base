@@ -174,6 +174,12 @@ constructor(
         logger.d("onAttachedToWindow")
         super.onAttachedToWindow()
         refreshFormat()
+        DecimalClock.attach(this, ::refreshTime)
+    }
+
+    override fun onDetachedFromWindow() {
+        DecimalClock.detach(this)
+        super.onDetachedFromWindow()
     }
 
     /** Whether to use a bolded version based on the user specified fontWeightAdjustment. */
@@ -184,8 +190,8 @@ constructor(
 
     fun refreshTime() {
         time.timeInMillis = timeOverrideInMillis ?: System.currentTimeMillis()
-        contentDescription = DateFormat.format(descFormat, time)
-        val formattedText = DateFormat.format(format, time)
+        contentDescription = DecimalClock.describeKeyguard(this, descFormat, time)
+        val formattedText = DecimalClock.formatKeyguard(this, format, time, !isSingleLineInternal)
         logger.d({ "refreshTime: new formattedText=$str1" }) { str1 = formattedText?.toString() }
 
         // Setting text actually triggers a layout pass in TextView (because the text view is set to

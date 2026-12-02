@@ -54,6 +54,7 @@ import com.android.systemui.plugins.DarkIconDispatcher;
 import com.android.systemui.plugins.DarkIconDispatcher.DarkReceiver;
 import com.android.systemui.res.R;
 import com.android.systemui.settings.UserTracker;
+import com.android.systemui.shared.clocks.DecimalClock;
 import com.android.systemui.statusbar.CommandQueue;
 import com.android.systemui.statusbar.phone.ui.StatusBarIconController;
 import com.android.systemui.statusbar.policy.ConfigurationController.ConfigurationListener;
@@ -218,10 +219,19 @@ public class Clock extends TextView implements
         updateClock();
         updateClockVisibility();
         updateShowSeconds();
+        attachDecimalClock();
+    }
+
+    private void attachDecimalClock() {
+        DecimalClock.attach(this, () -> {
+            updateShowSeconds();
+            updateClock();
+        });
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        DecimalClock.detach(this);
         super.onDetachedFromWindow();
         if (mScreenReceiverRegistered) {
             mScreenReceiverRegistered = false;
@@ -305,6 +315,7 @@ public class Clock extends TextView implements
     final void updateClock() {
         if (mDemoMode) return;
         mCalendar.setTimeInMillis(System.currentTimeMillis());
+        if (DecimalClock.updateStatusBar(this, mCalendar, mShowSeconds)) return;
         CharSequence smallTime = getSmallTime();
         // Setting text actually triggers a layout pass (because the text view is set to
         // wrap_content width and TextView always relayouts for this). Avoid needless
@@ -346,6 +357,7 @@ public class Clock extends TextView implements
         if (CLOCK_SECONDS.equals(key)) {
             mShowSeconds = TunerService.parseIntegerSwitch(newValue, false);
             updateShowSeconds();
+            if (DecimalClock.isEnabled(this)) updateClock();
         } else if (StatusBarIconController.ICON_HIDE_LIST.equals(key)) {
             setClockVisibleByUser(!StatusBarIconController.getIconHideList(getContext(), newValue)
                     .contains("clock"));
@@ -406,7 +418,7 @@ public class Clock extends TextView implements
     }
 
     private void updateShowSeconds() {
-        if (mShowSeconds) {
+        if (mShowSeconds && !DecimalClock.isEnabled(this)) {
             // Wait until we have a display to start trying to show seconds.
             if (mSecondsHandler == null && getDisplay() != null) {
                 mSecondsHandler = new Handler();
