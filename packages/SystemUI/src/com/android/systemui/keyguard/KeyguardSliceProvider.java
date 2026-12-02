@@ -51,6 +51,7 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.keyguard.KeyguardUpdateMonitor;
 import com.android.keyguard.KeyguardUpdateMonitorCallback;
 import com.android.systemui.SystemUIAppComponentFactoryBase;
+import com.android.systemui.FrenchRepublicanDateLabels;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.res.R;
@@ -448,7 +449,7 @@ public class KeyguardSliceProvider extends SliceProvider implements
             mDateFormatLocale = locale;
         }
         mCurrentTime.setTime(System.currentTimeMillis());
-        return mDateFormat.format(mCurrentTime);
+        return FrenchRepublicanDateLabels.format(mDateFormat, mCurrentTime);
     }
 
     @Override

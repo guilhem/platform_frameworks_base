@@ -33,6 +33,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.systemui.Dependency
+import com.android.systemui.FrenchRepublicanDateLabels
 import com.android.systemui.broadcast.BroadcastDispatcher
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.shade.ShadeLogger
@@ -50,7 +51,7 @@ import javax.inject.Named
 internal fun getTextForFormat(date: Date?, format: DateFormat): String {
     return if (format === EMPTY_FORMAT) { // Check if same object
         ""
-    } else format.format(date)
+    } else FrenchRepublicanDateLabels.format(format, date)
 }
 
 @VisibleForTesting
