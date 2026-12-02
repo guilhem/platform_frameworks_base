@@ -30,6 +30,8 @@ import android.icu.util.TimeZone;
 import android.os.Parcel;
 import android.os.Parcelable;
 import android.util.AttributeSet;
+import android.util.Range;
+import android.view.ContextThemeWrapper;
 import android.util.Log;
 import android.util.SparseArray;
 import android.view.View;
@@ -117,7 +119,13 @@ public class DatePicker extends FrameLayout {
     public @interface DatePickerMode {}
 
     @UnsupportedAppUsage
-    private final DatePickerDelegate mDelegate;
+    private DatePickerDelegate mDelegate;
+    private final Range<Long> mCalendarRange;
+    private final int mPickerStyleAttr;
+    private final int mPickerStyleRes;
+    private long mRequestedMin;
+    private long mRequestedMax;
+    private boolean mCivilFallback;
 
     @DatePickerMode
     private final int mMode;
@@ -166,6 +174,24 @@ public class DatePicker extends FrameLayout {
         final boolean isDialogMode = a.getBoolean(R.styleable.DatePicker_dialogMode, false);
         final int requestedMode = a.getInt(R.styleable.DatePicker_datePickerMode, MODE_SPINNER);
         final int firstDayOfWeek = a.getInt(R.styleable.DatePicker_firstDayOfWeek, 0);
+        mPickerStyleAttr = defStyleAttr;
+        mPickerStyleRes = attrs != null && attrs.getStyleAttribute() != 0
+                ? attrs.getStyleAttribute() : defStyleRes;
+        Calendar preferred = Calendar.getInstance(
+                context.getResources().getConfiguration().getLocales().get(0));
+        mCalendarRange = calendarRange(preferred);
+        if (mCalendarRange != null) {
+            Calendar civil = new GregorianCalendar(preferred.getTimeZone());
+            mRequestedMin = xmlDate(a, R.styleable.DatePicker_minDate,
+                    R.styleable.DatePicker_startYear, 1900, Calendar.JANUARY, 1, civil);
+            mRequestedMax = xmlDate(a, R.styleable.DatePicker_maxDate,
+                    R.styleable.DatePicker_endYear, 2100, Calendar.DECEMBER, 31, civil);
+            if (mRequestedMax < mRequestedMin) {
+                throw new IllegalArgumentException("maxDate must be >= minDate");
+            }
+            mCivilFallback = mRequestedMax < mCalendarRange.getLower()
+                    || mRequestedMin > mCalendarRange.getUpper();
+        }
         a.recycle();
 
         if (requestedMode == MODE_CALENDAR && isDialogMode) {
@@ -176,14 +202,9 @@ public class DatePicker extends FrameLayout {
             mMode = requestedMode;
         }
 
-        switch (mMode) {
-            case MODE_CALENDAR:
-                mDelegate = createCalendarUIDelegate(context, attrs, defStyleAttr, defStyleRes);
-                break;
-            case MODE_SPINNER:
-            default:
-                mDelegate = createSpinnerUIDelegate(context, attrs, defStyleAttr, defStyleRes);
-                break;
+        mDelegate = createDelegate(context, attrs, defStyleAttr, defStyleRes);
+        if (mCalendarRange != null) {
+            applyDateBounds(mRequestedMin, mRequestedMax);
         }
 
         if (firstDayOfWeek != 0) {
@@ -196,6 +217,106 @@ public class DatePicker extends FrameLayout {
                 afm.notifyValueChanged(this);
             }
         });
+    }
+
+    boolean hasLimitedCalendar() {
+        return mCalendarRange != null;
+    }
+
+    private static long xmlDate(TypedArray attrs, int dateAttr, int yearAttr, int defaultYear,
+            int month, int day, Calendar civil) {
+        civil.clear();
+        if (!CalendarView.parseDate(attrs.getString(dateAttr), civil)) {
+            civil.set(attrs.getInt(yearAttr, defaultYear), month, day);
+        }
+        return civil.getTimeInMillis();
+    }
+
+    static Range<Long> calendarRange(Calendar preferred) {
+        if (!"frrev".equals(preferred.getType())) {
+            return null;
+        }
+        Calendar date = (Calendar) preferred.clone();
+        date.clear();
+        date.set(date.getMinimum(Calendar.YEAR), date.getMinimum(Calendar.MONTH), 1);
+        long first = date.getTimeInMillis();
+        date.clear();
+        date.set(date.getMaximum(Calendar.YEAR), date.getMaximum(Calendar.MONTH), 1);
+        date.set(Calendar.DAY_OF_MONTH, date.getActualMaximum(Calendar.DAY_OF_MONTH));
+        date.set(Calendar.MILLISECONDS_IN_DAY, 86_399_999);
+        return new Range<>(first, date.getTimeInMillis());
+    }
+
+    static Locale civilLocale(Locale locale) {
+        return new Locale.Builder().setLocale(locale)
+                .setUnicodeLocaleKeyword("ca", "gregory").build();
+    }
+
+    private DatePickerDelegate createDelegate(Context context, AttributeSet attrs,
+            int defStyleAttr, int defStyleRes) {
+        if (mCivilFallback) {
+            Configuration config = new Configuration(context.getResources().getConfiguration());
+            config.setLocale(civilLocale(config.getLocales().get(0)));
+            context = new ContextThemeWrapper(context.createConfigurationContext(config),
+                    context.getTheme());
+        }
+        return mMode == MODE_CALENDAR
+                ? createCalendarUIDelegate(context, attrs, defStyleAttr, defStyleRes)
+                : createSpinnerUIDelegate(context, attrs, defStyleAttr, defStyleRes);
+    }
+
+    /**
+     * Intersects the requested civil interval with the calendar's supported days. A disjoint
+     * interval uses the same native picker mode with Gregorian fields so its selection still
+     * falls within the application's interval. Expanding it back into the era restores the
+     * preferred calendar.
+     */
+    private void applyDateBounds(long min, long max) {
+        boolean civil = max < mCalendarRange.getLower() || min > mCalendarRange.getUpper();
+        if (!civil) {
+            min = mCalendarRange.clamp(min);
+            max = mCalendarRange.clamp(max);
+        }
+        AbstractDatePickerDelegate old = (AbstractDatePickerDelegate) mDelegate;
+        boolean switching = civil != mCivilFallback;
+        boolean calendarShown = false;
+        boolean spinnersShown = false;
+        if (switching) {
+            if (mMode == MODE_SPINNER) {
+                calendarShown = old.getCalendarViewShown();
+                spinnersShown = findViewById(R.id.pickers).getVisibility() == VISIBLE;
+            }
+            mCivilFallback = civil;
+            removeAllViews();
+            mDelegate = createDelegate(getContext(), null, mPickerStyleAttr, mPickerStyleRes);
+        }
+        // Move the far bound first when replacing the whole interval.
+        if (min > mDelegate.getMaxDate().getTimeInMillis()) {
+            mDelegate.setMaxDate(max);
+            mDelegate.setMinDate(min);
+        } else {
+            mDelegate.setMinDate(min);
+            mDelegate.setMaxDate(max);
+        }
+        if (switching) {
+            Calendar date = new GregorianCalendar(old.mCurrentDate.getTimeZone());
+            date.setTimeInMillis(Math.max(min, Math.min(max, old.mCurrentDate.getTimeInMillis())));
+            mDelegate.init(date.get(Calendar.YEAR), date.get(Calendar.MONTH),
+                    date.get(Calendar.DAY_OF_MONTH), old.mOnDateChangedListener);
+            mDelegate.setAutoFillChangeListener(old.mAutoFillChangeListener);
+            mDelegate.setValidationCallback(old.mValidationCallback);
+            mDelegate.setEnabled(old.isEnabled());
+            if (mMode == MODE_SPINNER) {
+                mDelegate.setCalendarViewShown(calendarShown);
+                mDelegate.setSpinnersShown(spinnersShown);
+            }
+            mDelegate.setFirstDayOfWeek(old.getFirstDayOfWeek());
+            if (old.mOnDateChangedListener != null
+                    && date.getTimeInMillis() != old.mCurrentDate.getTimeInMillis()) {
+                old.mOnDateChangedListener.onDateChanged(
+                        this, getYear(), getMonth(), getDayOfMonth());
+            }
+        }
     }
 
     // Public picker callbacks and XML bounds use civil year/month/day fields.
@@ -212,7 +333,7 @@ public class DatePicker extends FrameLayout {
         Calendar civil = apiCalendar(displayed);
         civil.set(year, month, day);
         if (civil != displayed) {
-            displayed.setTimeInMillis(civil.getTimeInMillis());
+            displayed.setTimeInMillis(calendarRange(displayed).clamp(civil.getTimeInMillis()));
         }
     }
 
@@ -326,7 +447,12 @@ public class DatePicker extends FrameLayout {
      * @param minDate The minimal supported date.
      */
     public void setMinDate(long minDate) {
-        mDelegate.setMinDate(minDate);
+        if (mCalendarRange == null) {
+            mDelegate.setMinDate(minDate);
+        } else {
+            mRequestedMin = minDate;
+            applyDateBounds(minDate, Math.max(minDate, mRequestedMax));
+        }
     }
 
     /**
@@ -352,7 +478,12 @@ public class DatePicker extends FrameLayout {
      * @param maxDate The maximal supported date.
      */
     public void setMaxDate(long maxDate) {
-        mDelegate.setMaxDate(maxDate);
+        if (mCalendarRange == null) {
+            mDelegate.setMaxDate(maxDate);
+        } else {
+            mRequestedMax = maxDate;
+            applyDateBounds(Math.min(mRequestedMin, maxDate), maxDate);
+        }
     }
 
     /**
@@ -401,7 +532,9 @@ public class DatePicker extends FrameLayout {
     @Override
     protected void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        mDelegate.onConfigurationChanged(newConfig);
+        mDelegate.onConfigurationChanged(mCivilFallback
+                ? ((AbstractDatePickerDelegate) mDelegate).mContext.getResources().getConfiguration()
+                : newConfig);
     }
 
     /**
@@ -545,6 +678,12 @@ public class DatePicker extends FrameLayout {
     protected void onRestoreInstanceState(Parcelable state) {
         BaseSavedState ss = (BaseSavedState) state;
         super.onRestoreInstanceState(ss.getSuperState());
+        if (mCalendarRange != null && ss instanceof AbstractDatePickerDelegate.SavedState) {
+            AbstractDatePickerDelegate.SavedState dates = (AbstractDatePickerDelegate.SavedState) ss;
+            mRequestedMin = dates.getMinDate();
+            mRequestedMax = dates.getMaxDate();
+            applyDateBounds(mRequestedMin, mRequestedMax);
+        }
         mDelegate.onRestoreInstanceState(ss);
     }
 

@@ -54,6 +54,7 @@ import java.time.ZoneId;
 import java.time.temporal.JulianFields;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Locale;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -261,7 +262,7 @@ public class DateTimeView extends TextView {
 
         // Choose the format
         Format format;
-        if (display == mLastDisplay && mLastFormat != null) {
+        if (display == SHOW_TIME && display == mLastDisplay && mLastFormat != null) {
             // use cached format
             format = mLastFormat;
         } else {
@@ -270,9 +271,15 @@ public class DateTimeView extends TextView {
                     format = getTimeFormat();
                     break;
                 case SHOW_MONTH_DAY_YEAR:
-                    format = android.icu.text.DateFormat.getDateInstance(
-                            android.icu.text.DateFormat.SHORT,
-                            getResources().getConfiguration().getLocales().get(0));
+                    Locale locale = getResources().getConfiguration().getLocales().get(0);
+                    android.icu.text.DateFormat dateFormat = android.icu.text.DateFormat
+                            .getDateInstance(android.icu.text.DateFormat.SHORT, locale);
+                    android.util.Range<Long> range = DatePicker.calendarRange(dateFormat.getCalendar());
+                    if (range != null && !range.contains(time)) {
+                        dateFormat = android.icu.text.DateFormat.getDateInstance(
+                                android.icu.text.DateFormat.SHORT, DatePicker.civilLocale(locale));
+                    }
+                    format = dateFormat;
                     break;
                 default:
                     throw new RuntimeException("unknown display value: " + display);

@@ -24,6 +24,7 @@ import android.graphics.Rect;
 import android.icu.util.Calendar;
 import android.util.AttributeSet;
 import android.util.MathUtils;
+import android.util.Range;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -324,6 +325,9 @@ class DayPickerView extends ViewGroup {
     }
 
     public boolean getBoundsForDate(long timeInMillis, Rect outBounds) {
+        if (timeInMillis < getMinDate() || timeInMillis > getMaxDate()) {
+            return false;
+        }
         final int position = getPositionFromDay(timeInMillis);
         if (position != mViewPager.getCurrentItem()) {
             return false;
@@ -342,7 +346,8 @@ class DayPickerView extends ViewGroup {
     }
 
     public void setMinDate(long timeInMillis) {
-        mMinDate.setTimeInMillis(timeInMillis);
+        Range<Long> range = DatePicker.calendarRange(mSelectedDay);
+        mMinDate.setTimeInMillis(range == null ? timeInMillis : range.clamp(timeInMillis));
         onRangeChanged();
     }
 
@@ -351,7 +356,8 @@ class DayPickerView extends ViewGroup {
     }
 
     public void setMaxDate(long timeInMillis) {
-        mMaxDate.setTimeInMillis(timeInMillis);
+        Range<Long> range = DatePicker.calendarRange(mSelectedDay);
+        mMaxDate.setTimeInMillis(range == null ? timeInMillis : range.clamp(timeInMillis));
         onRangeChanged();
     }
 

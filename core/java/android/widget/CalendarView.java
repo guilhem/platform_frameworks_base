@@ -665,7 +665,7 @@ public class CalendarView extends FrameLayout {
             mContext = context;
 
             // Initialization based on locale
-            setCurrentLocale(Locale.getDefault());
+            setCurrentLocale(context.getResources().getConfiguration().getLocales().get(0));
         }
 
         protected void setCurrentLocale(Locale locale) {

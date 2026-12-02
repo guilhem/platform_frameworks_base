@@ -383,6 +383,11 @@ class DatePickerCalendarDelegate extends DatePicker.AbstractDatePickerDelegate {
 
     private void setDate(int year, int month, int dayOfMonth) {
         DatePicker.setApiDate(mCurrentDate, year, month, dayOfMonth);
+        if (mDelegator.hasLimitedCalendar()) {
+            long time = mCurrentDate.getTimeInMillis();
+            mCurrentDate.setTimeInMillis(Math.max(mMinDate.getTimeInMillis(),
+                    Math.min(mMaxDate.getTimeInMillis(), time)));
+        }
         resetAutofilledValue();
     }
 

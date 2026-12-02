@@ -28,6 +28,7 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.util.AttributeSet;
+import android.util.Range;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.accessibility.AccessibilityEvent;
@@ -290,6 +291,10 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
 
     @Override
     public void setMinDate(long minDate) {
+        Range<Long> range = DatePicker.calendarRange(mCurrentDate);
+        if (range != null) {
+            minDate = range.clamp(minDate);
+        }
         mTempDate.setTimeInMillis(minDate);
         if (mTempDate.get(Calendar.YEAR) == mMinDate.get(Calendar.YEAR)
                 && mTempDate.get(Calendar.DAY_OF_YEAR) == mMinDate.get(Calendar.DAY_OF_YEAR)) {
@@ -314,6 +319,10 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
 
     @Override
     public void setMaxDate(long maxDate) {
+        Range<Long> range = DatePicker.calendarRange(mCurrentDate);
+        if (range != null) {
+            maxDate = range.clamp(maxDate);
+        }
         mTempDate.setTimeInMillis(maxDate);
         if (mTempDate.get(Calendar.YEAR) == mMaxDate.get(Calendar.YEAR)
                 && mTempDate.get(Calendar.DAY_OF_YEAR) == mMaxDate.get(Calendar.DAY_OF_YEAR)) {
