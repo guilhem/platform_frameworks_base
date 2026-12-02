@@ -17,6 +17,7 @@
 package android.widget;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
@@ -59,6 +60,62 @@ public class DatePickerCalendarRangeTest {
         } finally {
             Locale.setDefault(prior);
         }
+    }
+
+    @Test
+    @UiThreadTest
+    public void republicanSpinnerStopsAtEraBoundsAndAcceptsDirectInput() {
+        Context context = new ContextThemeWrapper(republicanContext(),
+                android.R.style.Theme_Holo_Light);
+        Locale prior = Locale.getDefault();
+        try {
+            Locale.setDefault(context.getResources().getConfiguration().getLocales().get(0));
+            DatePicker picker = new DatePicker(context, null, 0,
+                    android.R.style.Widget_Holo_DatePicker);
+            picker.setMaxDate(startOfDay(2200, 1, 1));
+            picker.init(1950, Calendar.JANUARY, 1, null);
+            // Set a non-midnight time so matching the bounds requires comparing the dates.
+            picker.setMinDate(startOfDay(2000, 1, 1) + 12 * 60 * 60 * 1000L);
+            picker.setMinDate(startOfDay(1700, 1, 1));
+
+            NumberPicker day = picker.findViewById(com.android.internal.R.id.day);
+            NumberPicker month = picker.findViewById(com.android.internal.R.id.month);
+            NumberPicker year = picker.findViewById(com.android.internal.R.id.year);
+
+            picker.updateDate(1792, Calendar.SEPTEMBER, 22);
+            assertFalse(day.getWrapSelectorWheel());
+            assertFalse(month.getWrapSelectorWheel());
+            enterSpinnerValue(day, "30");
+            assertEquals(LocalDate.of(1792, 10, 21), selected(picker));
+            assertTrue(day.getWrapSelectorWheel());
+            assertFalse(month.getWrapSelectorWheel());
+            enterSpinnerValue(month, month.getDisplayedValues()[12]);
+            assertEquals(12, month.getValue());
+            assertEquals(1, year.getValue());
+
+            picker.updateDate(1792, Calendar.OCTOBER, 21);
+            enterSpinnerValue(day, "1");
+            assertEquals(LocalDate.of(1792, 10, 22), selected(picker));
+            assertTrue(month.getWrapSelectorWheel());
+
+            picker.updateDate(2101, Calendar.SEPTEMBER, 22);
+            assertFalse(day.getWrapSelectorWheel());
+            assertFalse(month.getWrapSelectorWheel());
+            enterSpinnerValue(day, "1");
+            assertEquals(LocalDate.of(2101, 9, 17), selected(picker));
+            assertFalse(month.getWrapSelectorWheel());
+            enterSpinnerValue(month, month.getDisplayedValues()[0]);
+            assertEquals(0, month.getValue());
+            assertEquals(309, year.getValue());
+        } finally {
+            Locale.setDefault(prior);
+        }
+    }
+
+    private static void enterSpinnerValue(NumberPicker picker, String value) {
+        EditText input = picker.findViewById(com.android.internal.R.id.numberpicker_input);
+        input.setText(value);
+        input.getOnFocusChangeListener().onFocusChange(input, false);
     }
 
     @Test

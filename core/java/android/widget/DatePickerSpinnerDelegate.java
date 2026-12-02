@@ -116,20 +116,23 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
             public void onValueChange(NumberPicker picker, int oldVal, int newVal) {
                 updateInputState();
                 mTempDate.setTimeInMillis(mCurrentDate.getTimeInMillis());
+                // Direct input can select the opposite endpoint of a non-wrapping wheel.
+                final boolean wraps = !"frrev".equals(mTempDate.getType())
+                        || picker.getWrapSelectorWheel();
                 // take care of wrapping of days and months to update greater fields
                 if (picker == mDaySpinner) {
                     int maxDayOfMonth = mTempDate.getActualMaximum(Calendar.DAY_OF_MONTH);
-                    if (oldVal == maxDayOfMonth && newVal == 1) {
+                    if (wraps && oldVal == maxDayOfMonth && newVal == 1) {
                         mTempDate.add(Calendar.DAY_OF_MONTH, 1);
-                    } else if (oldVal == 1 && newVal == maxDayOfMonth) {
+                    } else if (wraps && oldVal == 1 && newVal == maxDayOfMonth) {
                         mTempDate.add(Calendar.DAY_OF_MONTH, -1);
                     } else {
                         mTempDate.add(Calendar.DAY_OF_MONTH, newVal - oldVal);
                     }
                 } else if (picker == mMonthSpinner) {
-                    if (oldVal == mNumberOfMonths - 1 && newVal == 0) {
+                    if (wraps && oldVal == mNumberOfMonths - 1 && newVal == 0) {
                         mTempDate.add(Calendar.MONTH, 1);
-                    } else if (oldVal == 0 && newVal == mNumberOfMonths - 1) {
+                    } else if (wraps && oldVal == 0 && newVal == mNumberOfMonths - 1) {
                         mTempDate.add(Calendar.MONTH, -1);
                     } else {
                         mTempDate.add(Calendar.MONTH, newVal - oldVal);
@@ -489,7 +492,9 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
     @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.R, trackingBug = 170729553)
     private void updateSpinners() {
         // set the spinner ranges respecting the min and max dates
-        if (mCurrentDate.equals(mMinDate)) {
+        if ("frrev".equals(mCurrentDate.getType())) {
+            updateRepublicanSpinnerRanges();
+        } else if (mCurrentDate.equals(mMinDate)) {
             mDaySpinner.setMinValue(mCurrentDate.get(Calendar.DAY_OF_MONTH));
             mDaySpinner.setMaxValue(mCurrentDate.getActualMaximum(Calendar.DAY_OF_MONTH));
             mDaySpinner.setWrapSelectorWheel(false);
@@ -534,6 +539,30 @@ class DatePickerSpinnerDelegate extends AbstractDatePickerDelegate {
         if (usingNumericMonths()) {
             mMonthSpinnerInput.setRawInputType(InputType.TYPE_CLASS_NUMBER);
         }
+    }
+
+    private void updateRepublicanSpinnerRanges() {
+        // The spinner selects days, while the current instant can have any time of day.
+        final boolean firstMonth = isDisplayedMonth(mMinDate);
+        final boolean lastMonth = isDisplayedMonth(mMaxDate);
+        final int day = mCurrentDate.get(Calendar.DAY_OF_MONTH);
+        final boolean firstDay = firstMonth && day == mMinDate.get(Calendar.DAY_OF_MONTH);
+        final boolean lastDay = lastMonth && day == mMaxDate.get(Calendar.DAY_OF_MONTH);
+
+        mDaySpinner.setMinValue(firstDay ? day : 1);
+        mDaySpinner.setMaxValue(lastDay ? day : mCurrentDate.getActualMaximum(Calendar.DAY_OF_MONTH));
+        mDaySpinner.setWrapSelectorWheel(!firstDay && !lastDay);
+
+        final int month = mCurrentDate.get(Calendar.MONTH);
+        mMonthSpinner.setDisplayedValues(null);
+        mMonthSpinner.setMinValue(firstMonth ? month : 0);
+        mMonthSpinner.setMaxValue(lastMonth ? month : mNumberOfMonths - 1);
+        mMonthSpinner.setWrapSelectorWheel(!firstMonth && !lastMonth);
+    }
+
+    private boolean isDisplayedMonth(Calendar bound) {
+        return mCurrentDate.get(Calendar.YEAR) == bound.get(Calendar.YEAR)
+                && mCurrentDate.get(Calendar.MONTH) == bound.get(Calendar.MONTH);
     }
 
     /**
